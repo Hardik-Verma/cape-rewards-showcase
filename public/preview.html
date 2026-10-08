@@ -3,7 +3,15 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Earn Rewards | CAPEVERSE</title>
+    <meta name="description" content="Preview Capeverse rewards — exclusive Minecraft capes and cosmetics you can earn. Sign up to start earning points.">
+    <link rel="canonical" href="https://capeverse.net/preview.html">
+    <title>Preview Rewards | CAPEVERSE</title>
+    <meta name="robots" content="noindex, nofollow">
+    <link rel="canonical" href="https://capeverse.net/preview.html">
+    <meta property="og:title" content="Preview Rewards | CAPEVERSE">
+    <meta property="og:description" content="Preview the exclusive Minecraft capes and cosmetics you can earn on Capeverse.">
+    <meta property="og:url" content="https://capeverse.net/preview.html">
+    <meta property="og:image" content="https://capeverse.net/logo.png">
     <link rel="icon" type="image/x-icon" href="/favicon.ico">
     <script src="https://cdn.tailwindcss.com"></script>
     <script>
@@ -130,41 +138,21 @@
         <div class="w-full grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4" id="offers-grid">
             <!-- Rendered by JS -->
         </div>
-    
-        <!-- Modals (Hidden by default) -->
-        <!-- Cashout Modal -->
-        <div id="cashout-modal" class="fixed inset-0 z-[100] hidden items-center justify-center bg-black/80 backdrop-blur-sm">
-            <div class="glow-border w-full max-w-md w-full sm:mx-4">
-                <div class="glass-panel w-full rounded-2xl p-5 sm:p-8 relative">
-                    <button onclick="closeCashoutModal()" class="absolute top-4 right-4 text-gray-500 hover:text-white"><svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg></button>
-                    <h3 class="text-xl font-black text-white mb-6 uppercase tracking-widest text-center">Select Reward</h3>
-                    
-                    <div class="space-y-4" id="rewards-list">
-                        <!-- Rendered by JS -->
-                    </div>
+
+        <div class="w-full flex justify-center mt-10">
+            <button id="rewards-toggle-btn" onclick="toggleRewardsSection()" class="bg-white text-black hover:bg-gray-200 font-bold py-3 px-10 rounded-xl tracking-widest uppercase text-xs transition-colors duration-300">View Rewards</button>
+        </div>
+
+        <div id="rewards-section" class="hidden w-full max-w-3xl mt-8">
+            <div class="glass-panel rounded-2xl p-5 sm:p-8">
+                <h3 class="text-xl font-black text-white mb-6 uppercase tracking-widest text-center">Rewards</h3>
+                <div class="space-y-4" id="rewards-list">
+                    <!-- Rendered by JS -->
                 </div>
+                <a href="/register.html" class="block w-full text-center mt-6 bg-white text-black hover:bg-gray-200 font-bold py-3 px-6 rounded-xl tracking-widest uppercase text-xs transition-colors duration-300">Sign up to redeem</a>
             </div>
         </div>
     
-        <!-- Success Modal -->
-        <div id="success-modal" class="fixed inset-0 z-[100] hidden items-center justify-center bg-black/80 backdrop-blur-sm">
-            <div class="glow-border w-full max-w-md w-full sm:mx-4">
-                <div class="glass-panel w-full rounded-2xl p-5 sm:p-8 relative text-center">
-                    <button onclick="closeSuccessModal()" class="absolute top-4 right-4 text-gray-500 hover:text-white"><svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg></button>
-                    <div class="w-16 h-16 bg-emerald-500/20 rounded-full flex items-center justify-center mx-auto mb-6 border border-emerald-500/50">
-                        <svg class="w-8 h-8 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>
-                    </div>
-<h3 class="text-2xl font-bold text-white tracking-wide mb-2">Request Submitted!</h3>
-                    <p class="text-gray-400 text-sm mb-6">This is just a preview — after claiming, join our Discord and open a ticket to receive your reward.</p>
-                    
-                    <div class="bg-black/80 border border-gray-800 rounded-xl p-6 relative group mb-6">
-                        <code id="key-display" class="selectable block text-center text-white font-mono text-xl break-all select-all">PENDING-TICKET</code>
-                    </div>
-                    <p class="text-[0.6rem] text-gray-500 uppercase tracking-widest">Create a ticket in Discord to receive your reward</p>
-                </div>
-            </div>
-        </div>
-        
     </main>
 
     <!-- Professional Footer -->
@@ -218,8 +206,7 @@
             window.location.href = '/claim.html';
         }
 
-        // Redirect to login if they try to click anywhere
-        document.addEventListener('contextmenu', event => event.preventDefault());
+        // Preview is view-only: nothing here can spend points (backend requires login too)
 
         const CONFIG = {
             currencyName: "Points",
@@ -240,6 +227,12 @@
         const offersGrid = document.getElementById('offers-grid');
         
         async function initPreview() {
+            // Currency name from server config ( view-only page, no auth needed )
+            try {
+                const cfgRes = await fetch('/api/config');
+                const cfg = await cfgRes.json();
+                if (cfg.currencyName) CONFIG.currencyName = cfg.currencyName;
+            } catch (e) {}
             // Render offers
             offersGrid.innerHTML = CONFIG.offers.map(o => `
                 <a href="/login.html" class="bg-[#0a0a0a] border border-white/5 hover:border-red-500/50 rounded-xl p-4 cursor-pointer transition-all hover:bg-white/5 text-center flex flex-col items-center gap-2 group block">
@@ -255,33 +248,67 @@
                 </a>
             `).join('');
 
-            // Fetch dynamic items from DB
+            // Fetch dynamic items from DB (view-only: rows link to login, never buy)
             try {
                 const res = await fetch('/api/items');
                 const data = await res.json();
                 if (data.success && data.items.length > 0) {
                     const rewardsList = document.getElementById('rewards-list');
-                    rewardsList.innerHTML = data.items.map(r => `
+                    const esc = (s) => String(s ?? '').replace(/[&<>"'`]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;', '`': '&#96;' }[c]));
+                    const rowHtml = (r) => `
                         <a href="/login.html" class="w-full flex items-center justify-between bg-black/50 border border-white/10 hover:border-red-500 p-3 sm:p-4 rounded-xl transition-colors group">
                             <div class="flex items-center gap-4">
-                                <img src="${r.image}" class="w-10 h-10 object-contain group-hover:scale-110 transition-transform">
+                                <img src="${esc(r.image)}" class="w-10 h-10 object-contain group-hover:scale-110 transition-transform">
                                 <div class="text-left">
-                                    <div class="text-white font-bold text-sm">${r.name}</div>
+                                    <div class="text-white font-bold text-sm">${esc(r.name)}</div>
                                     <div class="text-gray-500 text-[10px] uppercase tracking-widest">Stock: ${r.stock === -1 ? 'Unlimited' : r.stock}</div>
                                 </div>
                             </div>
                             <div class="text-emerald-400 font-bold">${r.cost} <span class="text-xs text-gray-500 uppercase">${CONFIG.currencyName}</span></div>
-                        </a>
-                    `).join('');
-                    document.getElementById('cashout-modal').classList.remove('hidden');
-                    document.getElementById('cashout-modal').classList.add('flex');
+                        </a>`;
+                    const byId = {};
+                    data.items.forEach((r) => { byId[r.id] = r; });
+                    const dividers = (data.dividers || []).filter(d => d && typeof d === 'object');
+                    let html = '';
+                    data.items.forEach((r) => {
+                        const grouped = dividers.some(d => (d.itemIds || []).includes(r.id));
+                        if (!grouped) html += rowHtml(r);
+                    });
+                    dividers.forEach((d, n) => {
+                        const members = (d.itemIds || []).map(id => byId[id]).filter(Boolean);
+                        if (!members.length) return;
+                        html += `
+                        <div class="pt-2">
+                            <button onclick="togglePreviewGroup(${n})" class="w-full flex items-center gap-4 mb-3 group">
+                                <span class="flex-grow h-px bg-gradient-to-r from-transparent via-white/30 to-white/30"></span>
+                                <span class="text-white font-black text-sm tracking-widest uppercase whitespace-nowrap">${esc(d.name)}</span>
+                                <svg id="preview-arrow-${n}" class="w-4 h-4 text-gray-400 transition-transform duration-300 shrink-0" style="transform: rotate(180deg);" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>
+                                <span class="flex-grow h-px bg-gradient-to-l from-transparent via-white/30 to-white/30"></span>
+                            </button>
+                            <div id="preview-group-${n}" class="space-y-4">
+                                ${members.map(rowHtml).join('')}
+                            </div>
+                        </div>`;
+                    });
+                    rewardsList.innerHTML = html;
                 }
             } catch(e) {}
         }
 
-        function closeCashoutModal() {
-            document.getElementById('cashout-modal').classList.add('hidden');
-            document.getElementById('cashout-modal').classList.remove('flex');
+        function togglePreviewGroup(n) {
+            const body = document.getElementById('preview-group-' + n);
+            const arrow = document.getElementById('preview-arrow-' + n);
+            if (!body) return;
+            const hidden = body.classList.toggle('hidden');
+            if (arrow) arrow.style.transform = hidden ? '' : 'rotate(180deg)';
+        }
+
+        function toggleRewardsSection() {
+            const section = document.getElementById('rewards-section');
+            const btn = document.getElementById('rewards-toggle-btn');
+            const hidden = section.classList.toggle('hidden');
+            btn.innerText = hidden ? 'View Rewards' : 'Hide Rewards';
+            if (!hidden) section.scrollIntoView({ behavior: 'smooth', block: 'start' });
         }
     
         document.addEventListener('DOMContentLoaded', () => {

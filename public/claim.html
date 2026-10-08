@@ -4,6 +4,12 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Earn Rewards | CAPEVERSE</title>
+    <meta name="description" content="Earn points on Capeverse by completing offers, surveys and tasks — then redeem exclusive Minecraft capes and giveaway entries.">
+    <link rel="canonical" href="https://capeverse.net/claim.html">
+    <meta property="og:title" content="Earn Rewards | CAPEVERSE">
+    <meta property="og:description" content="Complete offers, earn points, and redeem exclusive Minecraft capes and giveaway entries.">
+    <meta property="og:url" content="https://capeverse.net/claim.html">
+    <meta property="og:image" content="https://capeverse.net/logo.png">
     <link rel="icon" type="image/x-icon" href="/favicon.ico">
     <script src="https://cdn.tailwindcss.com"></script>
     <script>
@@ -106,7 +112,7 @@
         <!-- Cashout Widget & Header -->
         <div class="w-full flex flex-col md:flex-row gap-6 mb-12 items-center justify-between">
             <div class="text-center md:text-left">
-                <h2 class="text-4xl md:text-5xl font-black uppercase tracking-tighter text-transparent bg-clip-text bg-gradient-to-b from-white to-gray-500 mb-2">Offerwall</h2>
+                <h2 class="text-4xl md:text-5xl font-black uppercase tracking-tighter text-transparent bg-clip-text bg-gradient-to-b from-white to-gray-500 mb-2">Earn</h2>
                 <p class="text-sm tracking-widest uppercase text-gray-500 font-semibold">Complete tasks to earn points.</p>
             </div>
             
@@ -131,18 +137,27 @@
     
         <!-- Offers Grid -->
         <div class="w-full grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4" id="offers-grid">
-            <!-- Rendered by JS -->
+            <div class="col-span-full text-center py-12">
+                <div class="text-gray-500 text-xs uppercase tracking-widest font-bold animate-pulse">Loading offers…</div>
+            </div>
         </div>
     
         <!-- Modals (Hidden by default) -->
         <!-- Cashout Modal -->
-        <div id="cashout-modal" class="fixed inset-0 z-[100] hidden items-center justify-center bg-black/80 backdrop-blur-sm">
-            <div class="glow-border w-full max-w-md w-full sm:mx-4">
-                <div class="glass-panel w-full rounded-2xl p-5 sm:p-8 relative">
-                    <button onclick="closeCashoutModal()" class="absolute top-4 right-4 text-gray-500 hover:text-white"><svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg></button>
-                    <h3 class="text-xl font-black text-white mb-6 uppercase tracking-widest text-center">Select Reward</h3>
-                    
-                    <div class="space-y-4" id="rewards-list">
+        <style>
+            .cashout-scroll::-webkit-scrollbar { width: 8px; }
+            .cashout-scroll::-webkit-scrollbar-track { background: transparent; border-radius: 8px; }
+            .cashout-scroll::-webkit-scrollbar-thumb { background: #3a3a3a; border-radius: 8px; }
+            .cashout-scroll::-webkit-scrollbar-thumb:hover { background: #555; }
+            .cashout-scroll { scrollbar-width: thin; scrollbar-color: #3a3a3a transparent; }
+        </style>
+        <div id="cashout-modal" onclick="if(event.target===this)closeCashoutModal()" class="fixed inset-0 z-[100] hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4 overflow-y-auto">
+            <div class="glow-border w-full max-w-md sm:mx-4 m-auto">
+                <div class="glass-panel w-full rounded-2xl p-5 sm:p-8 relative max-h-[85vh] flex flex-col">
+                    <button onclick="closeCashoutModal()" class="absolute top-4 right-4 text-gray-500 hover:text-white z-10"><svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg></button>
+                    <h3 class="text-xl font-black text-white mb-6 uppercase tracking-widest text-center shrink-0">Select Reward</h3>
+
+                    <div class="space-y-4 overflow-y-auto cashout-scroll pr-1" id="rewards-list" style="max-height: 55vh;">
                         <!-- Rendered by JS -->
                     </div>
                 </div>
@@ -158,8 +173,9 @@
                         <svg class="w-8 h-8 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>
                     </div>
                     <h3 class="text-2xl font-bold text-white tracking-wide mb-2">Request Submitted!</h3>
-                    <p class="text-gray-400 text-sm mb-2">Your points are reserved and your reward request is in. Join our Discord and open a <span class="text-white font-bold">ticket</span> — our team will deliver your reward to you manually.</p>
-                    <p class="text-gray-500 text-xs mb-6">Include your username and the ticket reference below.</p>
+                    <p id="success-instruction" class="text-gray-400 text-sm mb-2">Your points are reserved and your reward request is in. Join our Discord and open a <span class="text-white font-bold">ticket</span> — our team will deliver your reward to you manually.</p>
+                    <p class="text-gray-500 text-xs mb-2">Include your username and the code below.</p>
+                    <p id="key-expiry" class="hidden text-yellow-500 text-xs font-bold uppercase tracking-widest mb-6">Code expires in 1 hour — use it soon!</p>
                     
                     <div class="bg-black/80 border border-gray-800 rounded-xl p-6 relative group mb-6">
                         <code id="key-display" class="selectable block text-center text-white font-mono text-xl break-all select-all">Loading...</code>
@@ -241,6 +257,15 @@
                 });
                 const data = await res.json();
                 if (!data.success) {
+                    if (data.error && /banned/i.test(data.error)) {
+                        document.querySelector('main').innerHTML = `
+                            <div class="w-full max-w-md text-center py-20">
+                                <h2 class="text-3xl font-black uppercase tracking-tighter text-white mb-3">Account banned</h2>
+                                <p class="text-gray-400 text-sm mb-2">Think this is a mistake?</p>
+                                <a href="${(siteConfig && siteConfig.discordInviteLink) || 'https://discord.gg/tgCFxYD948'}" target="_blank" class="text-[#5865F2] hover:text-white text-xs font-bold uppercase tracking-widest transition-colors">Appeal in Discord</a>
+                            </div>`;
+                        return;
+                    }
                     localStorage.removeItem('auth_token');
                     window.location.href = '/login.html';
                     return;
@@ -259,20 +284,29 @@
         }
 
         // --- ANTI-BYPASS & DEVTOOLS PROTECTION ---
-        document.addEventListener('contextmenu', event => event.preventDefault());
         document.addEventListener('keydown', function(e) {
             if(e.keyCode == 123) e.preventDefault(); 
             if(e.ctrlKey && e.shiftKey && (e.keyCode == 73 || e.keyCode == 74)) e.preventDefault();
             if(e.ctrlKey && e.keyCode == 85) e.preventDefault();
         });
 
-        // --- EASY CONFIGURATION OBJECT ---
+        // Tunables now live in Admin → Settings → Customization (CONFIG mirrors them).
         const CONFIG = {
             currencyName: "Points",
             cashoutThreshold: 0
         };
 
-        document.getElementById('currency-label').innerText = CONFIG.currencyName;
+        function applySiteConfig() {
+            try {
+                if (siteConfig.currencyName) CONFIG.currencyName = siteConfig.currencyName;
+                if (Number.isFinite(siteConfig.cashoutThreshold)) CONFIG.cashoutThreshold = siteConfig.cashoutThreshold;
+                const label = document.getElementById('currency-label');
+                if (label) label.innerText = CONFIG.currencyName;
+                if (currentUser) setBalance(currentUser.balance);
+            } catch (e) {
+                console.error('applySiteConfig failed (non-fatal):', e);
+            }
+        }
 
         const offersGrid = document.getElementById('offers-grid');
         let siteConfig = {};
@@ -291,6 +325,7 @@
             // The API key never reaches this page — the server builds the offerwall URL
             // and the iframe is served through a keyless gateway endpoint.
             await fetchSiteConfig();
+            applySiteConfig();
 
             try {
                 const statusRes = await fetch('/api/offerwall/status', {
@@ -338,7 +373,7 @@
             offersGrid.innerHTML = `
                 <div class="col-span-full flex flex-col gap-3">
                     <p class="text-[10px] text-gray-500 uppercase tracking-widest font-bold">Complete offers below to earn points instantly.</p>
-                    <div class="w-full rounded-2xl overflow-hidden border border-white/10" style="height: 750px;">
+                    <div class="w-full rounded-2xl overflow-hidden border border-white/10" style="height: ${(Number.isFinite(siteConfig.offerwallHeight) && siteConfig.offerwallHeight > 0 ? siteConfig.offerwallHeight : 1600)}px;">
                         <iframe id="offerwall-frame" src="/api/offerwall/go?ticket=${encodeURIComponent(ticket)}" title="Bitcotasks Offerwall" class="w-full h-full" style="border:0; background:#ffffff;" loading="lazy" referrerpolicy="no-referrer" allow="clipboard-write"></iframe>
                     </div>
                 </div>
@@ -348,23 +383,71 @@
         // Generate Cashout Rewards from DB
         const rewardsList = document.getElementById('rewards-list');
         
+        const esc = (s) => String(s ?? '').replace(/[&<>"'`]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;', '`': '&#96;' }[c]));
+        const escJs = (s) => String(s ?? '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+
+        function rewardButton(r) {
+            return `
+                <button onclick="redeemReward('${escJs(r.id)}', ${r.cost}, '${escJs(r.name)}')" class="w-full flex items-center justify-between bg-black/50 border border-white/10 hover:border-red-500 p-3 sm:p-4 rounded-xl transition-colors group">
+                    <div class="flex items-center gap-4">
+                        <img src="${esc(r.image)}" class="w-10 h-10 object-contain group-hover:scale-110 transition-transform">
+                        <div class="text-left">
+                            <div class="text-white font-bold text-sm">${esc(r.name)}</div>
+                            <div class="text-gray-500 text-[10px] uppercase tracking-widest">${esc(r.type)} &bull; Stock: ${r.stock === -1 ? 'Unlimited' : r.stock}</div>
+                        </div>
+                    </div>
+                    <div class="text-emerald-400 font-bold">${r.cost} <span class="text-xs text-gray-500 uppercase">${CONFIG.currencyName}</span></div>
+                </button>`;
+        }
+
+        function toggleRewardGroup(id) {
+            const body = document.getElementById('reward-group-' + id);
+            const arrow = document.getElementById('reward-arrow-' + id);
+            if (!body) return;
+            const hidden = body.classList.toggle('hidden');
+            if (arrow) arrow.style.transform = hidden ? '' : 'rotate(180deg)';
+        }
+
         async function loadItems() {
             try {
                 const res = await fetch('/api/items');
                 const data = await res.json();
                 if (data.success) {
-                    rewardsList.innerHTML = data.items.map(r => `
-                        <button onclick="redeemReward('${r.id}', ${r.cost}, '${r.name}')" class="w-full flex items-center justify-between bg-black/50 border border-white/10 hover:border-red-500 p-3 sm:p-4 rounded-xl transition-colors group">
-                            <div class="flex items-center gap-4">
-                                <img src="${r.image}" class="w-10 h-10 object-contain group-hover:scale-110 transition-transform">
-                                <div class="text-left">
-                                    <div class="text-white font-bold text-sm">${r.name}</div>
-                                    <div class="text-gray-500 text-[10px] uppercase tracking-widest">${r.type} &bull; Stock: ${r.stock === -1 ? 'Unlimited' : r.stock}</div>
-                                </div>
+                    const items = data.items || [];
+                    const dividers = (data.dividers || []).filter(d => d && typeof d === 'object');
+                    const byId = {};
+                    items.forEach((r) => { byId[r.id] = r; });
+                    const grouped = new Set();
+                    const groups = [];
+                    // Items in no divider render first, without a header
+                    items.forEach((r) => {
+                        const inGroup = dividers.some(d => (d.itemIds || []).includes(r.id));
+                        if (!inGroup) {
+                            groups.push({ ungrouped: true, items: [r] });
+                            grouped.add(r.id);
+                        }
+                    });
+                    // Divider groups in admin order (empty ones hidden)
+                    dividers.forEach(d => {
+                        const members = (d.itemIds || []).map(id => byId[id]).filter(Boolean);
+                        members.forEach(r => grouped.add(r.id));
+                        if (members.length) groups.push({ name: d.name, items: members });
+                    });
+                    rewardsList.innerHTML = groups.map((g, n) => {
+                        if (g.ungrouped) return rewardButton(g.items[0]);
+                        return `
+                        <div class="pt-2">
+                            <button onclick="toggleRewardGroup(${n})" class="w-full flex items-center gap-4 mb-3 group">
+                                <span class="flex-grow h-px bg-gradient-to-r from-transparent via-white/30 to-white/30"></span>
+                                <span class="text-white font-black text-sm tracking-widest uppercase whitespace-nowrap">${esc(g.name)}</span>
+                                <svg id="reward-arrow-${n}" class="w-4 h-4 text-gray-400 transition-transform duration-300 shrink-0" style="transform: rotate(180deg);" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>
+                                <span class="flex-grow h-px bg-gradient-to-l from-transparent via-white/30 to-white/30"></span>
+                            </button>
+                            <div id="reward-group-${n}" class="space-y-4">
+                                ${g.items.map(rewardButton).join('')}
                             </div>
-                            <div class="text-emerald-400 font-bold">${r.cost} <span class="text-xs text-gray-500 uppercase">${CONFIG.currencyName}</span></div>
-                        </button>
-                    `).join('');
+                        </div>`;
+                    }).join('');
                 }
             } catch (e) {}
         }
@@ -396,8 +479,10 @@
         }, 5000);
 
         function setBalance(amount) {
-            document.getElementById('balance-display').innerHTML = `${amount} <span class="text-sm text-gray-500 uppercase">${CONFIG.currencyName}</span>`;
+            const display = document.getElementById('balance-display');
+            if (display) display.innerHTML = `${amount} <span class="text-sm text-gray-500 uppercase">${CONFIG.currencyName}</span>`;
             const cashoutBtn = document.getElementById('cashout-btn');
+            if (!cashoutBtn) return;
             if (amount >= CONFIG.cashoutThreshold) {
                 cashoutBtn.disabled = false;
                 cashoutBtn.classList.remove('bg-white/10', 'text-gray-500', 'cursor-not-allowed');
@@ -409,21 +494,35 @@
             }
         }
 
+        function lockPageScroll() {
+            document.documentElement.style.overflow = 'hidden';
+            document.body.style.overflow = 'hidden';
+        }
+
+        function unlockPageScroll() {
+            document.documentElement.style.overflow = '';
+            document.body.style.overflow = '';
+        }
+
         function openCashoutModal() {
             if(currentUser && currentUser.balance >= CONFIG.cashoutThreshold) {
+                loadItems(); // always fresh: admin-added/deleted items show instantly
                 document.getElementById('cashout-modal').classList.remove('hidden');
                 document.getElementById('cashout-modal').classList.add('flex');
+                lockPageScroll();
             }
         }
 
         function closeCashoutModal() {
             document.getElementById('cashout-modal').classList.add('hidden');
             document.getElementById('cashout-modal').classList.remove('flex');
+            unlockPageScroll();
         }
 
         function closeSuccessModal() {
             document.getElementById('success-modal').classList.add('hidden');
             document.getElementById('success-modal').classList.remove('flex');
+            unlockPageScroll();
         }
 
         async function redeemReward(rewardId, cost, rewardName) {
@@ -446,19 +545,26 @@
                 if (data.success) {
                     setBalance(currentUser.balance - cost); // Frontend update
                     currentUser.balance = currentUser.balance - cost;
-                    
-                    if (data.autoDelivered) {
-                        // Auto-delivered item (e.g., Giveaway Entry)
-                        alert(data.message || 'Entry submitted automatically!');
+
+                    // Show the item's own code + instruction (editable per item in admin).
+                    // Giveaway mode: code works with /redeem bot, hide ticket button.
+                    // Cape mode: code is for ownership verify, show ticket button.
+                    document.getElementById('key-display').innerText = data.redeemCode || data.orderRef || 'PENDING';
+                    document.getElementById('success-instruction').innerText = data.redeemInstruction || 'Join our Discord and open a ticket — paste this code.';
+                    const expiryEl = document.getElementById('key-expiry');
+                    if (data.expiresAt) {
+                        const hrs = data.expiryHours || 1;
+                        expiryEl.innerText = `Code expires in ${hrs} ${hrs === 1 ? 'hour' : 'hours'} — use it soon!`;
+                        expiryEl.classList.remove('hidden');
                     } else {
-                        // Manual redemption - show redeem code and Discord button
-                        const displayCode = data.redeemCode || data.orderRef || 'PENDING';
-                        document.getElementById('key-display').innerText = displayCode;
-                        const discordBtn = document.getElementById('success-discord-btn');
-                        discordBtn.href = siteConfig.discordInviteLink || 'https://discord.gg/tgCFxYD948';
-                        document.getElementById('success-modal').classList.remove('hidden');
-                        document.getElementById('success-modal').classList.add('flex');
+                        expiryEl.classList.add('hidden');
                     }
+                    const discordBtn = document.getElementById('success-discord-btn');
+                    discordBtn.href = siteConfig.discordInviteLink || 'https://discord.gg/tgCFxYD948';
+                    discordBtn.style.display = data.autoDelivered ? 'none' : 'block';
+                    document.getElementById('success-modal').classList.remove('hidden');
+                    document.getElementById('success-modal').classList.add('flex');
+                    lockPageScroll();
                 } else {
                     alert('Error: ' + data.error);
                 }

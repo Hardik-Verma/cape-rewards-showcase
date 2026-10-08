@@ -7,3 +7,5 @@ database.sqlite-journal
 .DS_Store
 *.log
 adminacc.txt
+*.tmp.js
+mint.tmp.js

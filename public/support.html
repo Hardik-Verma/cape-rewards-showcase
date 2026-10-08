@@ -3,7 +3,23 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Capeverse Support Center — get help with points, redemptions and your account, or manage your account data.">
+    <link rel="canonical" href="https://capeverse.net/support.html">
     <title>Support Center | CAPEVERSE</title>
+    <meta name="description" content="Capeverse Support Center — how to earn points, redeem Minecraft capes, appeal a ban, or delete your account.">
+    <link rel="canonical" href="https://capeverse.net/support.html">
+    <meta property="og:title" content="Support Center | CAPEVERSE">
+    <meta property="og:description" content="How to earn points, redeem Minecraft capes, appeal a ban, or delete your Capeverse account.">
+    <meta property="og:url" content="https://capeverse.net/support.html">
+    <script type="application/ld+json">
+    {"@context":"https://schema.org","@type":"FAQPage","mainEntity":[
+    {"@type":"Question","name":"How do I earn points on Capeverse?","acceptedAnswer":{"@type":"Answer","text":"Open the Earn page, complete offers, surveys or tasks on the offerwall, and points are credited to your balance automatically."}},
+    {"@type":"Question","name":"How do I redeem a Minecraft cape?","acceptedAnswer":{"@type":"Answer","text":"Spend your points on a cape in the Earn page. You receive a redemption code — open a Discord ticket and paste the code so the team can verify and deliver your cape."}},
+    {"@type":"Question","name":"How do giveaway entries work?","acceptedAnswer":{"@type":"Answer","text":"Redeem a giveaway entry with your points to get an entry code, then use the /redeem command in Discord to enter the giveaway."}},
+    {"@type":"Question","name":"My account is banned. What can I do?","acceptedAnswer":{"@type":"Answer","text":"If you believe the ban is a mistake, join the Discord server and appeal to the team."}},
+    {"@type":"Question","name":"How do I delete my Capeverse account?","acceptedAnswer":{"@type":"Answer","text":"Open the Account page in the navbar and use the Danger Zone section to permanently delete your account and all associated data."}}
+    ]}
+    </script>
     <link rel="icon" type="image/x-icon" href="/favicon.ico">
     <script src="https://cdn.tailwindcss.com"></script>
     <script>
@@ -82,9 +98,33 @@
     <div id="nav-root"></div>
 
     <main class="flex-grow flex flex-col items-center justify-center pt-24 pb-12 px-4 sm:px-6 lg:px-8 z-20">
-        <div class="text-center max-w-3xl mx-auto mb-16">
+        <div class="text-center max-w-3xl mx-auto mb-12">
             <h2 class="text-5xl md:text-6xl font-black uppercase tracking-tighter text-transparent bg-clip-text bg-gradient-to-b from-white to-gray-500 mb-6">Support Center</h2>
             <p class="text-sm tracking-widest uppercase text-gray-500 font-semibold">We are here to assist you.</p>
+        </div>
+
+        <div class="w-full max-w-3xl mx-auto mb-12 space-y-3 text-left">
+            <h3 class="text-white font-black text-sm tracking-widest uppercase">Frequently asked questions</h3>
+            <details class="glass-panel rounded-xl p-4">
+                <summary class="text-white text-sm font-bold cursor-pointer">How do I earn points on Capeverse?</summary>
+                <p class="text-gray-400 text-sm mt-2">Open the <a href="/claim.html" class="text-red-500 hover:text-red-400">Earn page</a>, complete offers, surveys or tasks on the offerwall, and points are credited to your balance automatically.</p>
+            </details>
+            <details class="glass-panel rounded-xl p-4">
+                <summary class="text-white text-sm font-bold cursor-pointer">How do I redeem a Minecraft cape?</summary>
+                <p class="text-gray-400 text-sm mt-2">Spend your points on a cape on the Earn page. You receive a redemption code — open a Discord ticket and paste the code so the team can verify and deliver your cape.</p>
+            </details>
+            <details class="glass-panel rounded-xl p-4">
+                <summary class="text-white text-sm font-bold cursor-pointer">How do giveaway entries work?</summary>
+                <p class="text-gray-400 text-sm mt-2">Redeem a giveaway entry with your points to get an entry code, then use the <span class="text-white font-bold">/redeem</span> command in Discord to enter the giveaway.</p>
+            </details>
+            <details class="glass-panel rounded-xl p-4">
+                <summary class="text-white text-sm font-bold cursor-pointer">My account is banned. What can I do?</summary>
+                <p class="text-gray-400 text-sm mt-2">If you believe the ban is a mistake, join the Discord server and appeal to the team.</p>
+            </details>
+            <details class="glass-panel rounded-xl p-4">
+                <summary class="text-white text-sm font-bold cursor-pointer">How do I delete my Capeverse account?</summary>
+                <p class="text-gray-400 text-sm mt-2">Open the <span class="text-white font-bold">Account</span> page in the navbar and use the Danger Zone section to permanently delete your account and all associated data.</p>
+            </details>
         </div>
 
         <div class="glow-border w-full max-w-md">
@@ -100,6 +140,9 @@
                 </div>
             </div>
         </div>
+
+        <!-- Danger Zone: delete own account + all data. Hidden unless logged in,
+             and requires 3 deliberate clicks to execute. -->
     </main>
 
     <!-- Professional Footer -->
@@ -148,14 +191,12 @@
     </footer>
 
     <script>
-        document.addEventListener('contextmenu', event => event.preventDefault());
         document.addEventListener('keydown', function(e) {
-            if(e.keyCode == 123) e.preventDefault(); 
+            if(e.keyCode == 123) e.preventDefault();
             if(e.ctrlKey && e.shiftKey && (e.keyCode == 73 || e.keyCode == 74)) e.preventDefault();
             if(e.ctrlKey && e.keyCode == 85) e.preventDefault();
         });
-    
-        
+
     </script>
     <script src="/nav.js"></script>
     <script src="/auth.js"></script>

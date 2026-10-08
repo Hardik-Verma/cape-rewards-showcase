@@ -10,8 +10,20 @@ const PORT = process.env.PORT || 3000;
 
 // Enable CORS for all routes (Allows InfinityFree to talk to Render)
 app.use(cors());
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
+// Raised limits: admin image uploads send base64 (~33% larger than the file),
+// which blows past express's 100kb default and fails with 413.
+app.use(express.json({ limit: '10mb' }));
+app.use(express.urlencoded({ limit: '10mb', extended: true }));
+
+// Redirect www -> apex (e.g. www.capeverse.net -> capeverse.net), preserving path
+app.use((req, res, next) => {
+    const host = (req.headers.host || '').split(':')[0];
+    if (/^www\./i.test(host)) {
+        const apex = host.replace(/^www\./i, '');
+        return res.redirect(301, 'https://' + apex + req.originalUrl);
+    }
+    next();
+});
 
 // Basic security headers on every response
 app.use((req, res, next) => {

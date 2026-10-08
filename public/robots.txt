@@ -1,0 +1,8 @@
+User-agent: *
+Allow: /
+Disallow: /admin.html
+Disallow: /account.html
+Disallow: /history.html
+Disallow: /api/
+
+Sitemap: https://capeverse.net/sitemap.xml

@@ -4,6 +4,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Login | CAPEVERSE</title>
+    <meta name="robots" content="noindex, nofollow">
+    <link rel="canonical" href="https://capeverse.net/login.html">
     <link rel="icon" type="image/x-icon" href="/favicon.ico">
     <script src="https://cdn.tailwindcss.com"></script>
     <script>
@@ -69,6 +71,10 @@
             </div>
 
             <div id="error-msg" class="text-red-500 text-xs font-bold text-center uppercase tracking-widest hidden"></div>
+            <div id="banned-appeal" class="hidden text-center">
+                <p class="text-gray-400 text-xs mb-2">Think this is a mistake?</p>
+                <a id="banned-appeal-link" href="https://discord.gg/tgCFxYD948" target="_blank" class="text-[#5865F2] hover:text-white text-xs font-bold uppercase tracking-widest transition-colors">Appeal in Discord</a>
+            </div>
 
             <button type="submit" class="w-full bg-white text-black font-black uppercase tracking-widest text-sm p-3 sm:p-4 rounded-xl hover:bg-gray-200 transition-colors">
                 Log In
@@ -145,8 +151,14 @@
                 localStorage.setItem('auth_token', data.token);
                 window.location.href = data.role === 'admin' ? '/admin.html' : '/claim.html';
             } else {
-                document.getElementById('error-msg').innerText = data.error;
-                document.getElementById('error-msg').classList.remove('hidden');
+                const errEl = document.getElementById('error-msg');
+                if (data.error === 'Account banned') {
+                    errEl.innerText = 'Account banned.';
+                    document.getElementById('banned-appeal').classList.remove('hidden');
+                } else {
+                    errEl.innerText = data.error;
+                }
+                errEl.classList.remove('hidden');
             }
         }
 
@@ -167,10 +179,27 @@
                 localStorage.setItem('auth_token', data.token);
                 window.location.href = data.role === 'admin' ? '/admin.html' : '/claim.html';
             } else {
-                document.getElementById('error-msg').innerText = data.error;
-                document.getElementById('error-msg').classList.remove('hidden');
+                const errEl = document.getElementById('error-msg');
+                const appealEl = document.getElementById('banned-appeal');
+                appealEl.classList.add('hidden');
+                if (data.error === 'Invalid credentials') {
+                    errEl.innerHTML = 'Invalid credentials. <a href="/register.html" class="underline underline-offset-4 hover:text-red-400">Sign up?</a>';
+                } else if (data.error === 'Account banned') {
+                    errEl.innerText = 'Account banned.';
+                    appealEl.classList.remove('hidden');
+                } else {
+                    errEl.innerText = data.error;
+                }
+                errEl.classList.remove('hidden');
             }
         });
+
+        // Point the appeal link at the admin-configured Discord invite
+        fetch('/api/config').then(r => r.json()).then(cfg => {
+            if (cfg && cfg.discordInviteLink) {
+                document.getElementById('banned-appeal-link').href = cfg.discordInviteLink;
+            }
+        }).catch(() => {});
     </script>
 
     

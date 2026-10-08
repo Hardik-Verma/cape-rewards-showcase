@@ -17,6 +17,8 @@
         body { background-color: #030303; color: #ffffff; overflow-x: hidden; font-family: 'Inter', sans-serif; }
         .glass-panel { background: #0a0a0a; border: 1px solid rgba(255, 255, 255, 0.05); }
     </style>
+    <!-- No-flash guard: nothing renders until admin is verified (all data APIs are server-guarded too) -->
+    <style>html { visibility: hidden; }</style>
 </head>
 <body class="flex min-h-screen bg-[#030303]">
 
@@ -43,20 +45,46 @@
     <!-- Main Content -->
     <main class="flex-grow flex flex-col h-screen overflow-hidden">
         <!-- Topbar -->
-        <header class="h-20 border-b border-white/5 bg-[#050505] flex items-center justify-between px-8 shrink-0">
-            <h1 id="page-title" class="text-xl font-black uppercase tracking-widest">Users Management</h1>
-            <div class="text-xs text-gray-500 font-bold uppercase tracking-widest">
+        <header class="h-20 border-b border-white/5 bg-[#050505] flex items-center justify-between px-4 sm:px-8 shrink-0">
+            <h1 id="page-title" class="text-base sm:text-xl font-black uppercase tracking-widest">Users Management</h1>
+            <div class="text-xs text-gray-500 font-bold uppercase tracking-widest hidden sm:block">
                 Admin Panel
             </div>
         </header>
 
+        <!-- Mobile tab bar (sidebar is desktop-only) -->
+        <nav class="md:hidden flex gap-2 px-4 py-3 border-b border-white/5 bg-[#050505] overflow-x-auto shrink-0">
+            <button onclick="switchTab('users')" id="tab-btn-users-m" class="flex-shrink-0 px-4 py-2 bg-white/10 text-white rounded-lg text-[10px] font-bold uppercase tracking-widest">Users</button>
+            <button onclick="switchTab('items')" id="tab-btn-items-m" class="flex-shrink-0 px-4 py-2 text-gray-500 rounded-lg text-[10px] font-bold uppercase tracking-widest">Items</button>
+            <button onclick="switchTab('orders')" id="tab-btn-orders-m" class="flex-shrink-0 px-4 py-2 text-gray-500 rounded-lg text-[10px] font-bold uppercase tracking-widest">Orders</button>
+            <button onclick="switchTab('settings')" id="tab-btn-settings-m" class="flex-shrink-0 px-4 py-2 text-gray-500 rounded-lg text-[10px] font-bold uppercase tracking-widest">Settings</button>
+            <button onclick="switchTab('legal')" id="tab-btn-legal-m" class="flex-shrink-0 px-4 py-2 text-gray-500 rounded-lg text-[10px] font-bold uppercase tracking-widest">Legal</button>
+            <button onclick="logout()" class="flex-shrink-0 px-4 py-2 text-red-500 rounded-lg text-[10px] font-bold uppercase tracking-widest">Logout</button>
+        </nav>
+
         <!-- Scrollable Content -->
-        <div class="flex-grow p-8 overflow-y-auto">
+        <div class="flex-grow p-4 sm:p-8 overflow-y-auto">
             
             <!-- Users Tab -->
             <div id="tab-users" class="space-y-6">
-                <div class="glass-panel rounded-xl overflow-hidden">
-                    <table class="w-full text-left text-sm text-gray-400">
+                <div class="flex justify-end">
+                    <button onclick="signOutAll()" title="Log out every account, including yours. Use after security changes." class="text-red-500 hover:text-white uppercase text-[10px] font-bold tracking-widest border border-red-500/50 hover:bg-red-500/20 px-3 py-2 rounded-lg transition-colors">Sign out everyone</button>
+                </div>
+                <div class="flex flex-col md:flex-row gap-3">
+                    <input type="text" id="users-search" oninput="renderUsers()" placeholder="Search username or email…" autocomplete="off" autocapitalize="off" spellcheck="false" name="admin-user-search" readonly onfocus="this.removeAttribute('readonly')" class="flex-grow bg-black/50 border border-white/10 text-white text-sm rounded-lg p-3">
+                    <select id="users-filter" onchange="renderUsers()" class="bg-black/50 border border-white/10 text-white text-sm rounded-lg p-3">
+                        <option value="all">All users</option>
+                        <option value="banned">Banned only</option>
+                        <option value="admins">Admins only</option>
+                    </select>
+                    <select id="users-sort" onchange="renderUsers()" class="bg-black/50 border border-white/10 text-white text-sm rounded-lg p-3">
+                        <option value="points-desc">Most points</option>
+                        <option value="points-asc">Fewest points</option>
+                        <option value="newest">Newest</option>
+                    </select>
+                </div>
+                <div class="glass-panel rounded-xl overflow-hidden overflow-x-auto">
+                    <table class="w-full min-w-[720px] text-left text-sm text-gray-400">
                         <thead class="text-xs uppercase bg-black/50 border-b border-white/10 tracking-widest">
                             <tr>
                                 <th class="px-6 py-4 font-bold">ID / User</th>
@@ -78,9 +106,19 @@
                     <h2 class="text-lg font-bold uppercase tracking-widest">Store Items</h2>
                     <button onclick="openItemModal()" class="bg-white text-black hover:bg-gray-200 px-6 py-3 rounded-lg text-xs font-black uppercase tracking-widest transition-colors">Add Item</button>
                 </div>
+                <div class="glass-panel rounded-2xl p-4 sm:p-6">
+                    <div class="flex flex-col sm:flex-row sm:items-center gap-2">
+                        <div class="flex items-center gap-2 flex-grow">
+                            <input type="text" id="new-divider-name" class="flex-grow bg-black/50 border border-white/10 text-white text-sm rounded-lg p-3" placeholder="New divider name (e.g. Hypixel)">
+                            <button onclick="createDivider()" class="bg-white text-black hover:bg-gray-200 px-4 py-3 rounded-lg text-[10px] font-black uppercase tracking-widest transition-colors whitespace-nowrap">+ Divider</button>
+                        </div>
+                        <button id="dividers-save-btn" onclick="saveDividers()" class="hidden bg-emerald-500 text-black hover:bg-emerald-400 px-4 py-3 rounded-lg text-[10px] font-black uppercase tracking-widest transition-colors whitespace-nowrap">Save order</button>
+                    </div>
+                    <p class="text-[11px] text-gray-600 mt-2">Drag <span class="text-gray-300">⋮⋮</span> to arrange everything below. Tap a handle, then tap where it goes, on touch screens.</p>
+                </div>
 
-                <div class="glass-panel rounded-xl overflow-hidden">
-                    <table class="w-full text-left text-sm text-gray-400">
+                <div class="glass-panel rounded-xl overflow-hidden overflow-x-auto">
+                    <table class="w-full min-w-[720px] text-left text-sm text-gray-400">
                         <thead class="text-xs uppercase bg-black/50 border-b border-white/10 tracking-widest">
                             <tr>
                                 <th class="px-6 py-4 font-bold">Image / ID</th>
@@ -102,8 +140,21 @@
                     <h2 class="text-lg font-bold uppercase tracking-widest">Redemption Requests</h2>
                     <span id="orders-count" class="text-[10px] text-gray-600 uppercase font-bold tracking-widest"></span>
                 </div>
-                <div class="glass-panel rounded-xl overflow-hidden">
-                    <table class="w-full text-left text-sm text-gray-400">
+                <div class="flex flex-col md:flex-row gap-3">
+                    <input type="text" id="orders-search" oninput="renderOrders()" placeholder="Search username or item…" autocomplete="off" autocapitalize="off" spellcheck="false" name="admin-order-search" readonly onfocus="this.removeAttribute('readonly')" class="flex-grow bg-black/50 border border-white/10 text-white text-sm rounded-lg p-3">
+                    <select id="orders-filter" onchange="renderOrders()" class="bg-black/50 border border-white/10 text-white text-sm rounded-lg p-3">
+                        <option value="all">All orders</option>
+                        <option value="pending">Pending only</option>
+                        <option value="delivered">Delivered only</option>
+                    </select>
+                    <select id="orders-sort" onchange="renderOrders()" class="bg-black/50 border border-white/10 text-white text-sm rounded-lg p-3">
+                        <option value="newest">Newest</option>
+                        <option value="points-desc">Most points</option>
+                        <option value="points-asc">Fewest points</option>
+                    </select>
+                </div>
+                <div class="glass-panel rounded-xl overflow-hidden overflow-x-auto">
+                    <table class="w-full min-w-[760px] text-left text-sm text-gray-400">
                         <thead class="text-xs uppercase bg-black/50 border-b border-white/10 tracking-widest">
                             <tr>
                                 <th class="px-6 py-4 font-bold">User</th>
@@ -158,6 +209,74 @@
                 </div>
 
                 <div class="glass-panel rounded-2xl p-6">
+                    <h3 class="text-sm font-bold uppercase tracking-widest mb-3">Email Delivery (Brevo)</h3>
+                    <p class="text-[11px] text-gray-600 mb-3">Verification + password-reset emails need a <b>BREVO_API_KEY</b> in Render env vars and a verified sender address (<b>SENDER_EMAIL</b>). Without them, codes only print to the Render logs and users receive nothing.</p>
+                    <div id="setting-email-status" class="text-[11px] font-bold uppercase tracking-widest text-gray-500">Checking…</div>
+                </div>
+
+                <div class="glass-panel rounded-2xl p-6">
+                    <h3 class="text-sm font-bold uppercase tracking-widest mb-3">How-to-Enter Channel</h3>
+                    <p class="text-[11px] text-gray-600 mb-3">Giveaway embeds link here ("See #how-to-enter for how to enter!"). Right-click the channel in Discord → Copy Channel ID.</p>
+                    <div class="flex items-center gap-2">
+                        <input type="text" id="setting-howtoenter" class="flex-grow bg-black/50 border border-white/10 text-white text-sm rounded-lg p-3" placeholder="1553658570267037789">
+                        <button onclick="saveHowToEnter()" class="bg-white text-black hover:bg-gray-200 px-4 py-3 rounded-lg text-[10px] font-black uppercase tracking-widest transition-colors whitespace-nowrap">Save</button>
+                    </div>
+                </div>
+
+                <div class="glass-panel rounded-2xl p-6">
+                    <h3 class="text-sm font-bold uppercase tracking-widest mb-3">Ticket Channel</h3>
+                    <p class="text-[11px] text-gray-600 mb-3">Winner announcements link here ("Please #create-a-ticket to claim your reward!"). Right-click the channel in Discord → Copy Channel ID.</p>
+                    <div class="flex items-center gap-2">
+                        <input type="text" id="setting-ticketchannel" class="flex-grow bg-black/50 border border-white/10 text-white text-sm rounded-lg p-3" placeholder="Channel ID">
+                        <button onclick="saveTicketChannel()" class="bg-white text-black hover:bg-gray-200 px-4 py-3 rounded-lg text-[10px] font-black uppercase tracking-widest transition-colors whitespace-nowrap">Save</button>
+                    </div>
+                </div>
+
+                <div class="glass-panel rounded-2xl p-6">
+                    <h3 class="text-sm font-bold uppercase tracking-widest mb-3">Bot Access (Discord)</h3>
+                    <p class="text-[11px] text-gray-600 mb-3">Who can <b>use</b> each bot command. Only whitelisted users pass (server owner always passes); everyone else is rejected, even admins — so add yourself too. To get a user ID: Discord Settings → Advanced → Developer Mode → right-click user → Copy User ID.</p>
+                    <div id="bot-access-list" class="space-y-2 mb-4">
+                        <p class="text-[11px] text-gray-600">Loading…</p>
+                    </div>
+                    <div class="flex items-center gap-2 mb-5">
+                        <input type="text" id="bot-whitelist-add" class="flex-grow bg-black/50 border border-white/10 text-white text-sm rounded-lg p-3" placeholder="Discord user ID">
+                        <button onclick="botWhitelistAdd()" class="bg-white text-black hover:bg-gray-200 px-4 py-3 rounded-lg text-[10px] font-black uppercase tracking-widest transition-colors whitespace-nowrap">Add</button>
+                    </div>
+                    <div id="bot-access-modes" class="space-y-2"></div>
+                </div>
+
+                <div class="glass-panel rounded-2xl p-6">
+                    <h3 class="text-sm font-bold uppercase tracking-widest mb-3">Site Customization</h3>
+                    <p class="text-[11px] text-gray-600 mb-4">Applies instantly, no redeploy.</p>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-[10px] text-gray-500 uppercase tracking-widest font-bold mb-1">Currency name</label>
+                            <input type="text" id="custom-currency" class="w-full bg-black/50 border border-white/10 text-white text-sm rounded-lg p-3" placeholder="Points">
+                        </div>
+                        <div>
+                            <label class="block text-[10px] text-gray-500 uppercase tracking-widest font-bold mb-1">Cashout button threshold</label>
+                            <input type="number" id="custom-threshold" step="any" class="w-full bg-black/50 border border-white/10 text-white text-sm rounded-lg p-3" placeholder="0">
+                        </div>
+                        <div>
+                            <label class="block text-[10px] text-gray-500 uppercase tracking-widest font-bold mb-1">Offerwall height (px)</label>
+                            <input type="number" id="custom-height" class="w-full bg-black/50 border border-white/10 text-white text-sm rounded-lg p-3" placeholder="1600">
+                        </div>
+                        <div>
+                            <label class="block text-[10px] text-gray-500 uppercase tracking-widest font-bold mb-1">Giveaway code expiry (hours)</label>
+                            <input type="number" id="custom-expiry" step="any" class="w-full bg-black/50 border border-white/10 text-white text-sm rounded-lg p-3" placeholder="1">
+                        </div>
+                    </div>
+                    <button onclick="saveCustomSite()" class="mt-4 bg-white text-black hover:bg-gray-200 px-6 py-3 rounded-lg text-[10px] font-black uppercase tracking-widest transition-colors whitespace-nowrap">Save Site Settings</button>
+                </div>
+
+                <div class="glass-panel rounded-2xl p-6">
+                    <h3 class="text-sm font-bold uppercase tracking-widest mb-3">Bot Messages</h3>
+                    <p class="text-[11px] text-gray-600 mb-4">Every user-facing bot message. Blank = keep default. Placeholders: <code class="text-gray-300">{entries}</code> <code class="text-gray-300">{prize}</code> <code class="text-gray-300">{left}</code> <code class="text-gray-300">{leftWord}</code> <code class="text-gray-300">{max}</code> <code class="text-gray-300">{ticket}</code></p>
+                    <div id="custom-bot-texts" class="space-y-3"></div>
+                    <button onclick="saveCustomBotTexts()" class="mt-4 bg-white text-black hover:bg-gray-200 px-6 py-3 rounded-lg text-[10px] font-black uppercase tracking-widest transition-colors whitespace-nowrap">Save Bot Messages</button>
+                </div>
+
+                <div class="glass-panel rounded-2xl p-6">
                     <h3 class="text-sm font-bold uppercase tracking-widest mb-3">Discord Invite Link</h3>
                     <p class="text-[11px] text-gray-600 mb-3">Used in claim modals and email notifications.</p>
                     <div class="flex items-center gap-2">
@@ -171,6 +290,18 @@
                     <p class="text-[11px] text-gray-600 mb-5">Logged in as <span id="admin-email" class="text-white font-bold">...</span> &nbsp;•&nbsp; role: <span class="text-purple-400 font-bold uppercase">Admin</span></p>
 
                     <div class="space-y-5">
+                        <div class="border border-white/10 rounded-xl p-4">
+                            <label class="block text-[10px] text-gray-500 uppercase tracking-widest font-bold mb-2">Change Username</label>
+                            <div class="flex flex-col sm:flex-row gap-2">
+                                <input type="password" id="security-current-username-password" autocomplete="current-password" class="w-full bg-black/50 border border-white/10 text-white text-sm rounded-lg p-3" placeholder="Current password">
+                            </div>
+                            <div class="flex flex-col sm:flex-row gap-2 mt-2">
+                                <input type="text" id="security-new-username" autocomplete="off" class="w-full bg-black/50 border border-white/10 text-white text-sm rounded-lg p-3" placeholder="New username (letters, numbers, _)">
+                                <button onclick="saveUsername()" class="bg-white text-black hover:bg-gray-200 px-6 py-3 rounded-lg text-[10px] font-black uppercase tracking-widest transition-colors whitespace-nowrap">Update Username</button>
+                            </div>
+                            <p class="text-[10px] text-gray-600 mt-1">Enter your current password plus the new username.</p>
+                        </div>
+
                         <div class="border border-white/10 rounded-xl p-4">
                             <label class="block text-[10px] text-gray-500 uppercase tracking-widest font-bold mb-2">Change Email</label>
                             <div class="flex flex-col sm:flex-row gap-2">
@@ -230,8 +361,8 @@
     <!-- Modals -->
 
     <!-- Edit User Modal -->
-    <div id="user-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-sm">
-        <div class="glass-panel w-full max-w-md rounded-2xl p-5 sm:p-8 relative">
+    <div id="user-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+        <div class="glass-panel w-full max-w-md rounded-2xl p-5 sm:p-8 relative mx-auto max-h-[90vh] overflow-y-auto">
             <button onclick="closeModals()" class="absolute top-4 right-4 text-gray-500 hover:text-white">&times;</button>
             <h3 class="text-lg font-black text-white mb-6 uppercase tracking-widest">Edit User</h3>
             
@@ -240,7 +371,7 @@
             <div class="space-y-4">
                 <div>
                     <label class="block text-[10px] text-gray-500 uppercase tracking-widest font-bold mb-1">Add/Remove Points (Use negative to remove)</label>
-                    <input type="number" id="edit-user-points" class="w-full bg-black/50 border border-white/10 text-white text-sm rounded-lg p-3" placeholder="0">
+                    <input type="number" id="edit-user-points" step="any" class="w-full bg-black/50 border border-white/10 text-white text-sm rounded-lg p-3" placeholder="0">
                 </div>
                 
                 <div class="flex items-center gap-4 pt-4 border-t border-white/10">
@@ -253,8 +384,8 @@
     </div>
 
     <!-- Edit Item Modal -->
-    <div id="item-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-sm">
-        <div class="glass-panel w-full max-w-md rounded-2xl p-5 sm:p-8 relative">
+    <div id="item-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+        <div class="glass-panel w-full max-w-md rounded-2xl p-5 sm:p-8 relative mx-auto max-h-[90vh] overflow-y-auto">
             <button onclick="closeModals()" class="absolute top-4 right-4 text-gray-500 hover:text-white">&times;</button>
             <h3 class="text-lg font-black text-white mb-6 uppercase tracking-widest" id="item-modal-title">Add Item</h3>
             
@@ -271,6 +402,7 @@
                     <label class="block text-[10px] text-gray-500 uppercase tracking-widest font-bold mb-1">Type</label>
                     <input type="text" id="item-type" class="w-full bg-black/50 border border-white/10 text-white text-sm rounded-lg p-2" value="Digital Cosmetic">
                 </div>
+
                 <div class="flex gap-4">
                     <div class="flex-1">
                         <label class="block text-[10px] text-gray-500 uppercase tracking-widest font-bold mb-1">Cost</label>
@@ -283,7 +415,17 @@
                 </div>
                 <div class="flex items-center gap-2">
                     <input type="checkbox" id="item-auto-deliver" class="w-4 h-4 accent-emerald-500">
-                    <label class="text-[10px] text-gray-500 uppercase tracking-widest font-bold cursor-pointer" for="item-auto-deliver">Auto Deliver (No Discord ticket needed)</label>
+                    <label class="text-[10px] text-gray-500 uppercase tracking-widest font-bold cursor-pointer" for="item-auto-deliver">Giveaway mode (code works with /redeem bot, no ticket)</label>
+                </div>
+                <div class="flex gap-4">
+                    <div class="flex-1">
+                        <label class="block text-[10px] text-gray-500 uppercase tracking-widest font-bold mb-1">Code Prefix (e.g. CAPE, GVWY)</label>
+                        <input type="text" id="item-code-prefix" class="w-full bg-black/50 border border-white/10 text-white text-sm rounded-lg p-2" placeholder="CAPE">
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-[10px] text-gray-500 uppercase tracking-widest font-bold mb-1">Redeem Instruction (shown to user after redeem)</label>
+                    <textarea id="item-redeem-instruction" rows="2" class="w-full bg-black/50 border border-white/10 text-white text-sm rounded-lg p-2" placeholder="Open Discord and use /redeem with this code..."></textarea>
                 </div>
                 <div>
                     <label class="block text-[10px] text-gray-500 uppercase tracking-widest font-bold mb-1">Image URL (Hosted via ImgBB)</label>
@@ -317,8 +459,10 @@
                 const data = await res.json();
                 if (!data.success || data.user.role !== 'admin') {
                     window.location.href = '/index.html';
+                    return;
                 }
-                
+                document.documentElement.style.visibility = 'visible';
+
                 loadUsers();
                 loadItems();
             } catch(e) {
@@ -347,6 +491,15 @@
             document.getElementById(`tab-${tab}`).classList.remove('hidden');
             document.getElementById(`tab-btn-${tab}`).classList.add('bg-white/10', 'text-white');
             document.getElementById(`tab-btn-${tab}`).classList.remove('text-gray-500');
+            // Sync the mobile tab bar
+            ['users', 'items', 'orders', 'settings', 'legal'].forEach(t => {
+                const b = document.getElementById(`tab-btn-${t}-m`);
+                if (!b) return;
+                const on = t === tab;
+                b.classList.toggle('bg-white/10', on);
+                b.classList.toggle('text-white', on);
+                b.classList.toggle('text-gray-500', !on);
+            });
 
             const titles = { users: 'Users Management', items: 'Store Items', orders: 'Redemption Requests', settings: 'Site Settings', legal: 'Legal Pages' };
             document.getElementById('page-title').innerText = titles[tab] || 'Admin Panel';
@@ -355,6 +508,11 @@
             if (tab === 'legal') loadLegal();
             if (tab === 'orders') loadOrders();
         }
+
+        // Escape everything user-controlled before innerHTML (usernames, item
+        // names, image URLs). Backend now restricts usernames, this is belt + braces.
+        const esc = (s) => String(s ?? '').replace(/[&<>"'`]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;', '`': '&#96;' }[c]));
+        const escJs = (s) => String(s ?? '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
 
         async function fetchWithAuth(url, options = {}) {
             options.headers = {
@@ -371,6 +529,19 @@
         }
 
         // --- USERS ---
+        async function signOutAll() {
+            if (!confirm('Sign out EVERYONE, including yourself? All sessions die immediately; everyone logs back in.')) return;
+            if (!confirm('Final confirmation: log out all accounts now?')) return;
+            const res = await fetchWithAuth('/api/admin/users/sign-out-all', { method: 'POST' });
+            const data = await res.json().catch(() => ({}));
+            if (data.success) {
+                alert(`Signed out ${data.signedOut ?? 'all'} accounts. You will be logged out too.`);
+                window.location.href = '/login.html';
+            } else {
+                alert('Error: ' + (data.error || 'Failed.'));
+            }
+        }
+
         async function loadUsers() {
             const res = await fetchWithAuth('/api/admin/users');
             const data = await res.json();
@@ -378,24 +549,62 @@
             renderUsers();
         }
 
+        function getFilteredUsers() {
+            const q = (document.getElementById('users-search').value || '').toLowerCase();
+            const f = document.getElementById('users-filter').value;
+            const s = document.getElementById('users-sort').value;
+            const list = currentUsers.filter(u => {
+                if (f === 'banned' && !u.banned) return false;
+                if (f === 'admins' && u.role !== 'admin') return false;
+                if (q && !((u.username || '').toLowerCase().includes(q) || (u.email || '').toLowerCase().includes(q))) return false;
+                return true;
+            });
+            // Admins always on top, then chosen sort
+            list.sort((a, b) => {
+                if ((a.role === 'admin') !== (b.role === 'admin')) return a.role === 'admin' ? -1 : 1;
+                if (s === 'points-asc') return (a.balance || 0) - (b.balance || 0);
+                if (s === 'newest') return new Date(b.created_at) - new Date(a.created_at);
+                return (b.balance || 0) - (a.balance || 0);
+            });
+            return list;
+        }
+
         function renderUsers() {
             const tbody = document.getElementById('users-table-body');
-            tbody.innerHTML = currentUsers.map(u => `
+            const list = getFilteredUsers();
+            if (list.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="4" class="px-6 py-10 text-center text-gray-600 uppercase tracking-widest font-bold text-xs">No users match</td></tr>';
+                return;
+            }
+            tbody.innerHTML = list.map(u => `
                 <tr class="hover:bg-white/5 transition-colors">
                     <td class="px-6 py-4">
-                        <div class="text-white font-bold">${u.username}</div>
-                        <div class="text-[10px] uppercase tracking-widest">${u.email}</div>
+                        <div class="text-white font-bold">${esc(u.username)}</div>
+                        <div class="text-[10px] uppercase tracking-widest">${esc(u.email)}</div>
                     </td>
                     <td class="px-6 py-4">
                         <span class="inline-block px-2 py-1 rounded text-[10px] font-bold uppercase tracking-widest ${u.role === 'admin' ? 'bg-purple-500/20 text-purple-400' : 'bg-gray-500/20 text-gray-400'}">${u.role}</span>
                         ${u.banned ? `<span class="inline-block px-2 py-1 rounded text-[10px] font-bold uppercase tracking-widest bg-red-500/20 text-red-500 ml-2">Banned</span>` : ''}
                     </td>
                     <td class="px-6 py-4 font-bold text-emerald-400">${u.balance} PTS</td>
-                    <td class="px-6 py-4 text-right">
-                        <button onclick="openUserModal('${u.id}')" class="text-blue-400 hover:text-white uppercase text-[10px] font-bold tracking-widest border border-blue-400/50 hover:bg-blue-500/20 px-3 py-1 rounded transition-colors">Manage</button>
+                    <td class="px-6 py-4 text-right whitespace-nowrap">
+                        <button onclick="openUserModal('${u.id}')" class="text-blue-400 hover:text-white uppercase text-[10px] font-bold tracking-widest border border-blue-400/50 hover:bg-blue-500/20 px-3 py-1 rounded transition-colors mr-2">Manage</button>
+                        <button onclick="deleteUser('${u.id}', '${escJs(u.username)}')" class="text-red-500 hover:text-white uppercase text-[10px] font-bold tracking-widest border border-red-500/50 hover:bg-red-500/20 px-3 py-1 rounded transition-colors">Delete</button>
                     </td>
                 </tr>
             `).join('');
+        }
+
+        async function deleteUser(id, username) {
+            if (!confirm(`Delete account "${username}" and ALL of its data (orders, history, points)? This cannot be undone.`)) return;
+            if (!confirm(`Final confirmation: permanently delete "${username}"?`)) return;
+            const res = await fetchWithAuth(`/api/admin/users/${id}`, { method: 'DELETE' });
+            const data = await res.json().catch(() => ({}));
+            if (data.success) {
+                loadUsers();
+            } else {
+                alert('Error: ' + (data.error || 'Failed to delete user.'));
+            }
         }
 
         function openUserModal(id) {
@@ -415,8 +624,8 @@
         }
 
         async function saveUserPoints() {
-            const pts = parseInt(document.getElementById('edit-user-points').value) || 0;
-            if (pts === 0) return closeModals();
+            const pts = parseFloat(document.getElementById('edit-user-points').value);
+            if (!isFinite(pts) || pts === 0) return closeModals();
             
             await fetchWithAuth(`/api/admin/users/${editingUserId}/points`, {
                 method: 'POST',
@@ -447,23 +656,39 @@
         }
 
         // --- ORDERS ---
+        let currentOrders = [];
         async function loadOrders() {
             const res = await fetchWithAuth('/api/admin/orders');
             const data = await res.json();
-            renderOrders(data.orders || []);
+            currentOrders = data.orders || [];
+            renderOrders();
         }
 
-        function renderOrders(orders) {
+        function renderOrders() {
+            const q = (document.getElementById('orders-search').value || '').toLowerCase();
+            const f = document.getElementById('orders-filter').value;
+            const s = document.getElementById('orders-sort').value;
+            const list = currentOrders.filter(o => {
+                if (f === 'pending' && o.redeemed) return false;
+                if (f === 'delivered' && !o.redeemed) return false;
+                if (q && !((o.username || '').toLowerCase().includes(q) || (o.name || '').toLowerCase().includes(q))) return false;
+                return true;
+            });
+            list.sort((a, b) => {
+                if (s === 'points-desc') return (b.points || 0) - (a.points || 0);
+                if (s === 'points-asc') return (a.points || 0) - (b.points || 0);
+                return 0; // newest first is the server order
+            });
             const tbody = document.getElementById('orders-table-body');
-            document.getElementById('orders-count').innerText = orders.length + ' TOTAL';
-            if (orders.length === 0) {
-                tbody.innerHTML = '<tr><td colspan="7" class="px-6 py-10 text-center text-gray-600 uppercase tracking-widest font-bold text-xs">No redemption requests yet</td></tr>';
+            document.getElementById('orders-count').innerText = list.length + ' TOTAL';
+            if (list.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="7" class="px-6 py-10 text-center text-gray-600 uppercase tracking-widest font-bold text-xs">No redemption requests match</td></tr>';
                 return;
             }
-            tbody.innerHTML = orders.map(o => `
+            tbody.innerHTML = list.map(o => `
                 <tr class="hover:bg-white/5 transition-colors">
-                    <td class="px-6 py-4"><div class="text-white font-bold">${o.username}</div></td>
-                    <td class="px-6 py-4 text-white">${o.name}</td>
+                    <td class="px-6 py-4"><div class="text-white font-bold">${esc(o.username)}</div></td>
+                    <td class="px-6 py-4 text-white">${esc(o.name)}</td>
                     <td class="px-6 py-4 font-bold text-emerald-400">${o.points} PTS</td>
                     <td class="px-6 py-4 text-gray-500">${o.date}</td>
                     <td class="px-6 py-4">
@@ -490,34 +715,320 @@
 
         // --- ITEMS ---
         async function loadItems() {
-            const res = await fetch('/api/items'); // public endpoint
-            const data = await res.json();
+            let data = null;
+            try {
+                const res = await fetch('/api/items'); // public endpoint
+                data = await res.json();
+            } catch (e) {
+                console.error('loadItems failed:', e);
+            }
+            if (!data || !data.success || !Array.isArray(data.items)) {
+                document.getElementById('items-table-body').innerHTML = '<tr><td colspan="4" class="px-6 py-10 text-center text-red-500 uppercase tracking-widest font-bold text-xs">Could not load items. <button onclick="loadItems()" class="underline hover:text-white">Retry</button></td></tr>';
+                return;
+            }
             currentItems = data.items;
+            const serverDividers = data.dividers || [];
+            const inGroups = new Set();
+            serverDividers.forEach(d => (d.itemIds || []).forEach(id => inGroups.add(id)));
+            divState = {
+                dividers: serverDividers.map(d => ({ id: d.id, name: d.name, itemIds: (d.itemIds || []).filter(id => currentItems.some(i => i.id === id)) })),
+                ungrouped: currentItems.filter(i => !inGroups.has(i.id)).map(i => i.id)
+            };
+            divDirty = false;
+            document.getElementById('dividers-save-btn').classList.add('hidden');
             renderItems();
         }
 
-        function renderItems() {
-            const tbody = document.getElementById('items-table-body');
-            tbody.innerHTML = currentItems.map(i => `
-                <tr class="hover:bg-white/5 transition-colors">
+        // Divider manager state: dividers in display order + ungrouped overflow.
+        // { dividers: [{ id, name, itemIds: [] }], ungrouped: [ids] }
+        let divState = { dividers: [], ungrouped: [] };
+        let divExpanded = {};
+        let divDirty = false;
+        let divSelection = null; // { kind: 'item'|'divider', id, from } for tap-to-move
+
+        function divItemById(id) {
+            return currentItems.find(i => i.id === id);
+        }
+
+        function divGroupOf(itemId) {
+            for (const d of divState.dividers) {
+                if (d.itemIds.includes(itemId)) return d.id;
+            }
+            return null; // ungrouped
+        }
+
+        function markDivDirty() {
+            divDirty = true;
+            document.getElementById('dividers-save-btn').classList.remove('hidden');
+        }
+
+        function divToggle(gid) {
+            divExpanded[gid] = !(divExpanded[gid] !== false);
+            renderItems();
+        }
+
+        const divAddOpen = {};
+        function divToggleAdd(gid) {
+            divAddOpen[gid] = !divAddOpen[gid];
+            const btn = document.getElementById('div-addtoggle-' + gid);
+            const form = document.getElementById('div-addform-' + gid);
+            if (!btn || !form) return;
+            form.classList.toggle('hidden', !divAddOpen[gid]);
+            form.classList.toggle('flex', !!divAddOpen[gid]);
+            btn.innerText = divAddOpen[gid] ? '− Add item' : '+ Add item';
+        }
+
+        // Touch/click fallback: tap a handle to pick up, tap a row/header to place.
+        function divTapRow(toGroup, targetId) {
+            if (!divSelection) return;
+            const sel = divSelection;
+            divSelection = null;
+            if (sel.kind !== 'item' || sel.id === targetId) { renderItems(); return; }
+            divTake(sel.id);
+            const list = toGroup === '__ungrouped__' ? divState.ungrouped : (divFindDivider(toGroup) || { itemIds: [] }).itemIds;
+            const at = list.indexOf(targetId);
+            list.splice(at === -1 ? list.length : at, 0, sel.id);
+            markDivDirty();
+            renderItems();
+        }
+
+        function divTapHeader(gid) {
+            if (!divSelection) return;
+            const sel = divSelection;
+            divSelection = null;
+            if (sel.kind === 'item') {
+                divTake(sel.id);
+                if (gid === '__ungrouped__') divState.ungrouped.push(sel.id);
+                else { const d = divFindDivider(gid); if (d) d.itemIds.push(sel.id); }
+                markDivDirty();
+            } else if (sel.kind === 'divider' && sel.id !== gid) {
+                const order = divState.dividers.map(d => d.id).filter(x => x !== sel.id);
+                const d = divFindDivider(sel.id);
+                divState.dividers = divState.dividers.filter(x => x.id !== sel.id);
+                const at = gid === '__ungrouped__' ? divState.dividers.length : order.indexOf(gid);
+                divState.dividers.splice(at === -1 ? divState.dividers.length : at, 0, d);
+                markDivDirty();
+            }
+            renderItems();
+        }
+
+        function divFindDivider(id) {
+            return divState.dividers.find(d => d.id === id);
+        }
+
+        function divTake(itemId) {
+            divState.ungrouped = divState.ungrouped.filter(x => x !== itemId);
+            divState.dividers.forEach(d => { d.itemIds = d.itemIds.filter(x => x !== itemId); });
+        }
+
+        function divDragStart(e, kind, id, from) {
+            divSelection = { kind, id, from };
+            try { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', kind + ':' + id); } catch {}
+        }
+
+        function divDragOver(e) {
+            e.preventDefault();
+            try { e.dataTransfer.dropEffect = 'move'; } catch {}
+        }
+
+        function divDragEnd() {}
+
+        function divDropOnItem(e, toGroup, targetId) {
+            e.preventDefault();
+            e.stopPropagation();
+            const sel = divSelection;
+            divSelection = null;
+            if (!sel || sel.kind !== 'item' || sel.id === targetId) { renderItems(); return; }
+            divTake(sel.id);
+            const list = toGroup === '__ungrouped__' ? divState.ungrouped : (divFindDivider(toGroup) || { itemIds: [] }).itemIds;
+            const at = list.indexOf(targetId);
+            list.splice(at === -1 ? list.length : at, 0, sel.id);
+            markDivDirty();
+            renderItems();
+        }
+
+        function divDropOnDivider(e, targetId) {
+            e.preventDefault();
+            e.stopPropagation();
+            const sel = divSelection;
+            divSelection = null;
+            if (!sel || sel.kind !== 'divider' || sel.id === targetId) { renderItems(); return; }
+            const order = divState.dividers.map(d => d.id).filter(x => x !== sel.id);
+            order.splice(order.indexOf(targetId), 0, sel.id);
+            divState.dividers.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
+            markDivDirty();
+            renderItems();
+        }
+
+        // Touch-friendly: tap a handle to pick up, tap a row/header to place.
+        function divTapHandle(kind, id, from) {
+            if (divSelection && divSelection.kind === kind && divSelection.id === id) {
+                divSelection = null;
+                renderItems();
+                return;
+            }
+            divSelection = { kind, id, from };
+            renderItems();
+        }
+
+        function divRemoveItem(from, id) {
+            divTake(id);
+            divState.ungrouped.push(id);
+            markDivDirty();
+            renderItems();
+        }
+
+        function divAddItem(gid) {
+            const sel = document.getElementById('div-add-' + gid);
+            if (!sel || !sel.value) return;
+            divTake(sel.value);
+            if (gid === '__ungrouped__') divState.ungrouped.push(sel.value);
+            else { const d = divFindDivider(gid); if (d) d.itemIds.push(sel.value); }
+            markDivDirty();
+            renderItems();
+        }
+
+        function createDivider() {
+            const name = document.getElementById('new-divider-name').value.trim().slice(0, 40);
+            if (!name) return alert('Enter a divider name.');
+            document.getElementById('new-divider-name').value = '';
+            divState.dividers.push({ id: 'div-' + Date.now().toString(36), name, itemIds: [] });
+            divExpanded[divState.dividers[divState.dividers.length - 1].id] = true;
+            markDivDirty();
+            renderItems();
+        }
+
+        function divRename(id) {
+            const d = divFindDivider(id);
+            if (!d) return;
+            const to = prompt('Rename divider:', d.name);
+            if (to === null) return;
+            const name = to.trim().slice(0, 40);
+            if (!name) return;
+            d.name = name;
+            markDivDirty();
+            renderItems();
+        }
+
+        function divDelete(id) {
+            const d = divFindDivider(id);
+            if (!d) return;
+            if (!confirm(`Delete divider "${d.name}"? Its items become ungrouped.`)) return;
+            divState.ungrouped.push(...d.itemIds);
+            divState.dividers = divState.dividers.filter(x => x.id !== id);
+            markDivDirty();
+            renderItems();
+        }
+
+        async function saveDividers() {
+            let res;
+            try {
+                res = await fetchWithAuth('/api/admin/dividers/save', {
+                    method: 'POST',
+                    body: JSON.stringify({ dividers: divState.dividers })
+                });
+            } catch (e) {
+                alert('Network error while saving. Check connection and retry.');
+                return;
+            }
+            let data = {};
+            try {
+                data = await res.json();
+            } catch (e) {
+                alert(`Save failed: server returned HTTP ${res.status} (not JSON) — the backend may be running old code. Redeploy and retry.`);
+                return;
+            }
+            if (data.success) {
+                if (data.dividers) divState.dividers = data.dividers;
+                divDirty = false;
+                document.getElementById('dividers-save-btn').classList.add('hidden');
+                loadItems();
+            } else {
+                alert(`Save failed (HTTP ${res.status}): ` + (data.error || 'Unknown error.'));
+            }
+        }
+
+        function divItemRow(i, from) {
+            const escQ = (s) => String(s).replace(/'/g, "\\'");
+            const sel = divSelection && divSelection.kind === 'item' && divSelection.id === i.id;
+            return `
+                <tr class="hover:bg-white/5 transition-colors" draggable="true"
+                    ondragstart="divDragStart(event, 'item', '${escQ(i.id)}', '${escQ(from || '')}')"
+                    ondragover="divDragOver(event)" ondrop="divDropOnItem(event, '${escQ(from || '')}', '${escQ(i.id)}')" ondragend="divDragEnd()"
+                    onclick="divTapRow('${escQ(from || '')}', '${escQ(i.id)}')">
                     <td class="px-6 py-4 flex items-center gap-4">
-                        <img src="${i.image}" class="w-8 h-8 object-contain">
-                        <span class="text-[10px] font-mono tracking-widest text-gray-500">${i.id}</span>
+                        <span class="cursor-grab ${sel ? 'text-emerald-400' : 'text-gray-600 hover:text-white'} text-sm select-none" title="Drag or tap to move" onclick="event.stopPropagation(); divTapHandle('item', '${escQ(i.id)}', '${escQ(from || '')}')">⋮⋮</span>
+                        <img src="${esc(i.image)}" class="w-8 h-8 object-contain">
+                        <span class="text-[10px] font-mono tracking-widest text-gray-500">${esc(i.id)}</span>
                     </td>
                     <td class="px-6 py-4">
-                        <div class="text-white font-bold">${i.name}</div>
-                        <div class="text-[10px] uppercase tracking-widest">${i.type}</div>
+                        <div class="text-white font-bold">${esc(i.name)}</div>
+                        <div class="text-[10px] uppercase tracking-widest">${esc(i.type)}</div>
                     </td>
                     <td class="px-6 py-4">
                         <div class="font-bold text-emerald-400">${i.cost} PTS</div>
                         <div class="text-[10px] uppercase tracking-widest text-gray-500">Stock: ${i.stock === -1 ? 'Unlimited' : i.stock}</div>
                     </td>
-                    <td class="px-6 py-4 text-right">
-                        <button onclick="editItem('${i.id}')" class="text-blue-400 hover:text-white uppercase text-[10px] font-bold tracking-widest border border-blue-400/50 hover:bg-blue-500/20 px-3 py-1 rounded transition-colors mr-2">Edit</button>
-                        <button onclick="deleteItem('${i.id}')" class="text-red-500 hover:text-white uppercase text-[10px] font-bold tracking-widest border border-red-500/50 hover:bg-red-500/20 px-3 py-1 rounded transition-colors">Delete</button>
+                    <td class="px-6 py-4 text-right whitespace-nowrap" onclick="event.stopPropagation()">
+                        <button onclick="divRemoveItem('${escQ(from || '')}', '${escQ(i.id)}')" title="Ungroup" class="text-gray-500 hover:text-white text-xs px-2 transition-colors">×</button>
+                        <button onclick="editItem('${escQ(i.id)}')" class="text-blue-400 hover:text-white uppercase text-[10px] font-bold tracking-widest border border-blue-400/50 hover:bg-blue-500/20 px-3 py-1 rounded transition-colors mr-2">Edit</button>
+                        <button onclick="deleteItem('${escQ(i.id)}')" class="text-red-500 hover:text-white uppercase text-[10px] font-bold tracking-widest border border-red-500/50 hover:bg-red-500/20 px-3 py-1 rounded transition-colors">Delete</button>
                     </td>
-                </tr>
-            `).join('');
+                </tr>`;
+        }
+
+        function divHeaderRow(d) {
+            const escQ = (s) => String(s).replace(/'/g, "\\'");
+            const open = divExpanded[d.id] !== false;
+            const sel = divSelection && divSelection.kind === 'divider' && divSelection.id === d.id;
+            return `
+                <tr draggable="true"
+                    ondragstart="divDragStart(event, 'divider', '${escQ(d.id)}', '')"
+                    ondragover="divDragOver(event)" ondrop="divDropOnDivider(event, '${escQ(d.id)}')" ondragend="divDragEnd()"
+                    onclick="divTapHeader('${escQ(d.id)}')">
+                    <td colspan="4" class="px-6 pt-5 pb-1">
+                        <div class="flex items-center gap-3">
+                            <span class="cursor-grab ${sel ? 'text-emerald-400' : 'text-gray-600 hover:text-white'} text-sm select-none" title="Drag or tap to move" onclick="event.stopPropagation(); divTapHandle('divider', '${escQ(d.id)}', '')">⋮⋮</span>
+                            <span class="flex-grow h-px bg-gradient-to-r from-transparent via-white/30 to-white/30"></span>
+                            <button onclick="event.stopPropagation(); divToggle('${escQ(d.id)}')" class="text-white font-black text-xs tracking-widest uppercase whitespace-nowrap hover:text-gray-300 transition-colors">${esc(d.name)} <span class="text-gray-500">(${d.itemIds.length}) ${open ? '▾' : '▸'}</span></button>
+                            <span class="flex-grow h-px bg-gradient-to-l from-transparent via-white/30 to-white/30"></span>
+                            <button onclick="event.stopPropagation(); divRename('${escQ(d.id)}')" title="Rename" class="text-blue-400 hover:text-white text-xs transition-colors">✎</button>
+                            <button onclick="event.stopPropagation(); divDelete('${escQ(d.id)}')" title="Delete divider" class="text-red-500 hover:text-white text-sm transition-colors">×</button>
+                        </div>
+                        <div class="${open ? '' : 'hidden'} mt-2" id="div-addrow-${escQ(d.id)}" onclick="event.stopPropagation()">
+                            <button id="div-addtoggle-${escQ(d.id)}" onclick="divToggleAdd('${escQ(d.id)}')" class="text-gray-600 hover:text-white text-[10px] uppercase tracking-widest transition-colors">+ Add item</button>
+                            <div id="div-addform-${escQ(d.id)}" class="hidden items-center gap-2 pt-2">
+                                <select id="div-add-${escQ(d.id)}" class="flex-grow bg-black/50 border border-white/10 text-white text-xs rounded-lg p-2">
+                                    <option value="">Select item…</option>
+                                    ${currentItems.filter(i => divGroupOf(i.id) !== d.id).map(i => `<option value="${esc(i.id)}">${esc(i.name)}</option>`).join('')}
+                                </select>
+                                <button onclick="divAddItem('${escQ(d.id)}')" class="bg-white/10 hover:bg-white hover:text-black text-white px-3 py-2 rounded-lg text-[10px] font-black uppercase tracking-widest transition-colors">Add</button>
+                            </div>
+                        </div>
+                        </div>
+                    </td>
+                </tr>`;
+        }
+
+        function renderItems() {
+            const tbody = document.getElementById('items-table-body');
+            let html = '';
+            // Ungrouped items first, no header
+            for (const id of divState.ungrouped) {
+                const it = divItemById(id);
+                if (it) html += divItemRow(it, '__ungrouped__');
+            }
+            // Divider groups in order
+            for (const d of divState.dividers) {
+                html += divHeaderRow(d);
+                if (divExpanded[d.id] !== false) {
+                    for (const id of d.itemIds) {
+                        const it = divItemById(id);
+                        if (it) html += divItemRow(it, d.id);
+                    }
+                }
+            }
+            tbody.innerHTML = html || '<tr><td colspan="4" class="px-6 py-10 text-center text-gray-600 uppercase tracking-widest font-bold text-xs">No items yet</td></tr>';
         }
 
         function openItemModal(item = null) {
@@ -531,6 +1042,8 @@
                 document.getElementById('item-stock').value = item.stock;
                 document.getElementById('item-image').value = item.image;
                 document.getElementById('item-auto-deliver').checked = !!item.autoDeliver;
+                document.getElementById('item-code-prefix').value = item.codePrefix || '';
+                document.getElementById('item-redeem-instruction').value = item.redeemInstruction || '';
             } else {
                 document.getElementById('item-modal-title').innerText = 'Add Item';
                 document.getElementById('item-id').value = '';
@@ -541,6 +1054,8 @@
                 document.getElementById('item-stock').value = '-1';
                 document.getElementById('item-image').value = '';
                 document.getElementById('item-auto-deliver').checked = false;
+                document.getElementById('item-code-prefix').value = '';
+                document.getElementById('item-redeem-instruction').value = '';
             }
             document.getElementById('item-modal').classList.remove('hidden');
             document.getElementById('item-modal').classList.add('flex');
@@ -604,9 +1119,14 @@
                 cost: parseInt(document.getElementById('item-cost').value),
                 stock: parseInt(document.getElementById('item-stock').value),
                 image: document.getElementById('item-image').value,
-                autoDeliver: document.getElementById('item-auto-deliver').checked
+                autoDeliver: document.getElementById('item-auto-deliver').checked,
+                codePrefix: document.getElementById('item-code-prefix').value.trim().toUpperCase(),
+                redeemInstruction: document.getElementById('item-redeem-instruction').value.trim()
             };
             if (!item.id || !item.name || isNaN(item.cost) || !item.image) return alert("Please fill all fields");
+            if (/ibb\.co\//.test(item.image) && !/i\.ibb\.co\//.test(item.image)) {
+                if (!confirm("That looks like an ImgBB page link (ibb.co), not a direct image (i.ibb.co) — it won't display. Save anyway?")) return;
+            }
 
             await fetchWithAuth('/api/admin/items', {
                 method: 'POST',
@@ -632,12 +1152,33 @@
                 }
             } catch (e) {}
 
-            // Load Discord invite
+            loadBotAccess();
+            loadCustomization();
+
+            // Load Discord invite + how-to-enter channel
             try {
                 const res = await fetchWithAuth('/api/config/site');
                 const data = await res.json();
                 if (data.success) {
                     document.getElementById('setting-discord-invite').value = data.discordInviteLink || '';
+                    document.getElementById('setting-howtoenter').value = data.howToEnterChannelId || '';
+                    document.getElementById('setting-ticketchannel').value = data.ticketChannelId || '';
+                }
+            } catch (e) {}
+
+            // Email delivery status
+            try {
+                const res = await fetchWithAuth('/api/config/email');
+                const data = await res.json();
+                const el = document.getElementById('setting-email-status');
+                if (data.success && data.brevoConfigured) {
+                    el.innerText = 'Configured ✓ — sender: ' + data.senderEmail;
+                    el.classList.remove('text-gray-500', 'text-red-500');
+                    el.classList.add('text-emerald-500');
+                } else {
+                    el.innerText = 'NOT CONFIGURED — emails are not being sent. Set BREVO_API_KEY + verified SENDER_EMAIL in Render.';
+                    el.classList.remove('text-gray-500', 'text-emerald-500');
+                    el.classList.add('text-red-500');
                 }
             } catch (e) {}
 
@@ -668,6 +1209,168 @@
                 } else {
                     alert('Error: ' + data.error);
                 }
+            } catch (e) {
+                alert('Network error');
+            }
+        }
+
+        async function saveHowToEnter() {
+            const howToEnterChannelId = document.getElementById('setting-howtoenter').value.trim();
+            if (howToEnterChannelId && !/^\d{15,25}$/.test(howToEnterChannelId)) return alert('Channel ID must be numeric (right-click channel → Copy Channel ID)');
+            try {
+                const res = await fetchWithAuth('/api/config/site', {
+                    method: 'POST',
+                    body: JSON.stringify({ howToEnterChannelId })
+                });
+                const data = await res.json();
+                alert(data.success ? 'How-to-enter channel saved! New giveaways will link it.' : ('Error: ' + data.error));
+            } catch (e) {
+                alert('Network error');
+            }
+        }
+
+        async function loadBotAccess() {
+            try {
+                const res = await fetchWithAuth('/api/config/bot-access');
+                const data = await res.json();
+                if (!data.success) return;
+                const listEl = document.getElementById('bot-access-list');
+                if (!data.whitelist || data.whitelist.length === 0) {
+                    listEl.innerHTML = '<p class="text-[11px] text-gray-600">Whitelist is empty (server admins always have access).</p>';
+                } else {
+                    listEl.innerHTML = data.whitelist.map(id => `
+                        <div class="flex items-center justify-between bg-black/50 border border-white/10 rounded-lg px-3 py-2">
+                            <span class="text-xs text-white font-mono">${id}</span>
+                            <button onclick="botWhitelistRemove('${id}')" class="text-red-500 hover:text-white uppercase text-[10px] font-bold tracking-widest transition-colors">Remove</button>
+                        </div>`).join('');
+                }
+                const modesEl = document.getElementById('bot-access-modes');
+                modesEl.innerHTML = (data.commands || []).map(cmd => `
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="text-xs text-white font-mono">/${cmd}</span>
+                        <select onchange="botAccessMode('${cmd}', this.value)" class="bg-black/50 border border-white/10 text-white text-xs rounded-lg p-2">
+                            <option value="whitelist" ${data.modes[cmd] === 'whitelist' ? 'selected' : ''}>Whitelisted only</option>
+                            <option value="public" ${data.modes[cmd] === 'public' ? 'selected' : ''}>Everyone</option>
+                        </select>
+                    </div>`).join('');
+            } catch (e) {}
+        }
+
+        async function botWhitelistAdd() {
+            const userId = document.getElementById('bot-whitelist-add').value.trim();
+            if (!userId) return;
+            const res = await fetchWithAuth('/api/config/bot-access', {
+                method: 'POST',
+                body: JSON.stringify({ action: 'add', userId })
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!data.success) return alert('Error: ' + (data.error || 'Failed.'));
+            document.getElementById('bot-whitelist-add').value = '';
+            loadBotAccess();
+        }
+
+        async function botWhitelistRemove(id) {
+            if (!confirm(`Remove ${id} from the whitelist?`)) return;
+            await fetchWithAuth('/api/config/bot-access', {
+                method: 'POST',
+                body: JSON.stringify({ action: 'remove', userId: id })
+            });
+            loadBotAccess();
+        }
+
+        async function botAccessMode(cmd, mode) {
+            const res = await fetchWithAuth('/api/config/bot-access', {
+                method: 'POST',
+                body: JSON.stringify({ modes: { [cmd]: mode } })
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!data.success) {
+                alert('Error: ' + (data.error || 'Failed.'));
+                loadBotAccess();
+            }
+        }
+
+        const BOT_TEXT_LABELS = {
+            congrats: 'Congrats message ({entries}, {prize})',
+            remaining: 'Entries remaining ({left}, {leftWord})',
+            lastEntry: 'Last entry used up',
+            expired: 'Expired code',
+            invalid: 'Invalid code',
+            noGiveaway: 'No active giveaway linked',
+            limit: 'Entry limit hit ({max})',
+            capeTicket: 'Cape code via ticket',
+            notGiveaway: 'Not a giveaway code',
+            used: 'Already-used code',
+            claim: 'Winner claim line ({ticket})',
+            impersonation: 'Impersonation warning (blank = skip message)'
+        };
+
+        async function loadCustomization() {
+            try {
+                const res = await fetchWithAuth('/api/config/customization');
+                const data = await res.json();
+                if (!data.success) return;
+                document.getElementById('custom-currency').value = data.site.currencyName || '';
+                document.getElementById('custom-threshold').value = data.site.cashoutThreshold ?? '';
+                document.getElementById('custom-height').value = data.site.offerwallHeight ?? '';
+                document.getElementById('custom-expiry').value = data.site.giveawayCodeExpiryHours ?? '';
+                document.getElementById('custom-bot-texts').innerHTML = (data.botTextKeys || Object.keys(data.botTexts)).map(k => `
+                    <div>
+                        <label class="block text-[10px] text-gray-500 uppercase tracking-widest font-bold mb-1">${BOT_TEXT_LABELS[k] || k}</label>
+                        <textarea id="bottext-${k}" rows="2" data-bottext="${k}" class="w-full bg-black/50 border border-white/10 text-white text-sm rounded-lg p-3" placeholder="${String(data.botTexts[k] || '').slice(0, 80)}"></textarea>
+                    </div>`).join('');
+            } catch (e) {}
+        }
+
+        async function saveCustomSite() {
+            const body = {
+                site: {
+                    currencyName: document.getElementById('custom-currency').value,
+                    cashoutThreshold: document.getElementById('custom-threshold').value,
+                    offerwallHeight: document.getElementById('custom-height').value,
+                    giveawayCodeExpiryHours: document.getElementById('custom-expiry').value
+                }
+            };
+            try {
+                const res = await fetchWithAuth('/api/config/customization', {
+                    method: 'POST',
+                    body: JSON.stringify(body)
+                });
+                const data = await res.json();
+                alert(data.success ? 'Site settings saved!' : ('Error: ' + data.error));
+            } catch (e) {
+                alert('Network error');
+            }
+        }
+
+        async function saveCustomBotTexts() {
+            // Empty field = revert that message to default.
+            const botTexts = {};
+            document.querySelectorAll('[data-bottext]').forEach(el => {
+                botTexts[el.dataset.bottext] = el.value;
+            });
+            try {
+                const res = await fetchWithAuth('/api/config/customization', {
+                    method: 'POST',
+                    body: JSON.stringify({ botTexts })
+                });
+                const data = await res.json();
+                alert(data.success ? 'Bot messages saved! (live within a minute)' : ('Error: ' + data.error));
+            } catch (e) {
+                alert('Network error');
+            }
+        }
+
+        async function saveTicketChannel() {
+            const ticketChannelId = document.getElementById('setting-ticketchannel').value.trim();
+            if (ticketChannelId && !/^\d{15,25}$/.test(ticketChannelId)) return alert('Channel ID must be numeric (right-click channel → Copy Channel ID)');
+            try {
+                const res = await fetchWithAuth('/api/config/site', {
+                    method: 'POST',
+                    body: JSON.stringify({ ticketChannelId })
+                });
+                const data = await res.json();
+                alert(data.success ? 'Ticket channel saved! Winner announcements will link it.' : ('Error: ' + data.error));
             } catch (e) {
                 alert('Network error');
             }
@@ -722,6 +1425,26 @@
             el.classList.remove('hidden', 'text-emerald-500', 'text-red-500');
             el.classList.add(isError ? 'text-red-500' : 'text-emerald-500');
             setTimeout(() => el.classList.add('hidden'), 4000);
+        }
+
+        async function saveUsername() {
+            const password = document.getElementById('security-current-username-password').value;
+            const username = document.getElementById('security-new-username').value.trim();
+            if (!password || !username) return alert('Enter your current password and the new username.');
+
+            try {
+                const res = await fetchWithAuth('/api/profile/username', {
+                    method: 'POST',
+                    body: JSON.stringify({ password, username })
+                });
+                const data = await res.json();
+                if (!data.success) return showSecurityStatus(data.error || 'Failed to update username.', true);
+                document.getElementById('security-current-username-password').value = '';
+                document.getElementById('security-new-username').value = '';
+                showSecurityStatus('Username updated! Log back in if anything looks stale.');
+            } catch (e) {
+                showSecurityStatus('Network error.', true);
+            }
         }
 
         async function saveEmail() {

@@ -4,6 +4,9 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Register | CAPEVERSE</title>
+    <meta name="description" content="Create a free Capeverse account to earn points from offers and redeem exclusive Minecraft capes and giveaway entries.">
+    <meta name="robots" content="noindex, nofollow">
+    <link rel="canonical" href="https://capeverse.net/register.html">
     <link rel="icon" type="image/x-icon" href="/favicon.ico">
     <script src="https://cdn.tailwindcss.com"></script>
     <script>
@@ -57,7 +60,7 @@
         <form id="register-form" class="space-y-4">
             <div>
                 <label class="block text-[10px] text-gray-500 uppercase tracking-widest font-bold mb-1">Username</label>
-                <input type="text" id="username" required class="w-full bg-black/50 border border-white/10 text-white text-sm rounded-xl p-3 focus:outline-none focus:border-red-500/50 transition-colors" placeholder="e.g. venomslayer">
+                <input type="text" id="username" required pattern="[A-Za-z0-9_]{3,20}" title="3-20 characters: letters, numbers, underscore" class="w-full bg-black/50 border border-white/10 text-white text-sm rounded-xl p-3 focus:outline-none focus:border-red-500/50 transition-colors" placeholder="e.g. venomslayer">
             </div>
             
             <div>
