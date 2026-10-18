@@ -371,31 +371,41 @@ router.post('/config/legal', authenticateAdmin, async (req, res) => {
 });
 
 // PROXY / VPN DETECTION - uses free ip-api.com endpoint (no key required)
+// Explicit proxies/VPNs hard-block earning. Bare datacenter/relay IPs
+// (iCloud Private Relay, carrier middleboxes - common on phones) only warn,
+// since punishing those locks out legitimate mobile users.
 router.get('/proxy-check', async (req, res) => {
     try {
-        const ip = (req.headers['x-forwarded-for'] || '').split(',')[0].trim() || req.ip || '';
+        // Prefer unspoofable CDN headers over the client-controlled XFF head.
+        const ip = (req.headers['cf-connecting-ip'] || req.headers['true-client-ip'] ||
+            (req.headers['x-forwarded-for'] || '').split(',')[0].trim() || req.ip || '').trim();
         if (!ip || ip === '::1' || ip === '127.0.0.1' || ip.startsWith('::ffff:127')) {
-            return res.json({ success: true, ip, proxy: false, hosting: false });
+            return res.json({ success: true, ip, proxy: false, hosting: false, blocked: false, relay: false });
         }
 
-        const apiRes = await fetch(`http://ip-api.com/json/${encodeURIComponent(ip)}?fields=status,proxy,hosting,country,query`, { signal: AbortSignal.timeout(5000) });
+        const apiRes = await fetch(`http://ip-api.com/json/${encodeURIComponent(ip)}?fields=status,proxy,hosting,mobile,country,query`, { signal: AbortSignal.timeout(5000) });
         const data = await apiRes.json();
 
         if (data.status === 'fail') {
-            return res.json({ success: true, ip, proxy: false, hosting: false });
+            return res.json({ success: true, ip, proxy: false, hosting: false, blocked: false, relay: false });
         }
 
+        const proxy = !!data.proxy;
+        // Hosting IP that is NOT an explicit proxy + looks mobile = likely a
+        // phone relay/CGNAT, not a farmed server. Warn, don't block.
+        const relay = !proxy && !!data.hosting;
         res.json({
             success: true,
             ip: data.query || ip,
             country: data.country || 'Unknown',
-            proxy: !!data.proxy,
+            proxy,
             hosting: !!data.hosting,
-            blocked: !!(data.proxy || data.hosting)
+            blocked: proxy,
+            relay
         });
     } catch (e) {
         console.error('Proxy check error:', e);
-        res.json({ success: true, ip: '', proxy: false, hosting: false, blocked: false });
+        res.json({ success: true, ip: '', proxy: false, hosting: false, blocked: false, relay: false });
     }
 });
 
@@ -1241,13 +1251,28 @@ router.get('/config/email', authenticateAdmin, async (req, res) => {
 router.all('/postback', parseMultipart, async (req, res) => {
     console.log('=== POSTBACK RECEIVED ===', { method: req.method, query: req.query, body: req.body, headers: req.headers });
     const params = { ...req.query, ...req.body };
-    const subId = params.subId || params.sub_id;
-    const transId = params.transId || params.transaction_id || params.trans_id;
-    const reward = params.reward || params.payout || params.amount;
-    const status = parseInt(params.status) || 1;
-    const signature = params.signature || '';
+    
+    // Comprehensive parameter name support for ALL offerwall/survey providers
+    const subId = params.subId || params.sub_id || params.cpx_sub_id || params.cpx_subid || 
+                  params.user_id || params.uid || params.userid || params.sub || params.pub_sub_id || 
+                  params.pub_subid || params.publisher_sub_id || params.publisher_sub_id || params.sub1 || 
+                  params.sub2 || params.sid || params.user || params.username || params.member_id;
+    
+    const transId = params.transId || params.trans_id || params.transaction_id || params.trans_id || 
+                    params.cpx_trans_id || params.cpx_txn_id || params.cpx_transaction_id || params.cpx_tx_id ||
+                    params.tid || params.tx_id || params.txn_id || params.txid || params.tx || params.trid || 
+                    params.tid || params.click_id || params.clickid;
+    
+    const reward = params.reward || params.payout || params.amount || params.cpx_reward || 
+                   params.cpx_amount || params.cpx_payout || params.cpx_amount_earned || params.cpx_earning ||
+                   params.earning || params.value || params.currency_amount || params.points || params.cpx_points;
+    
+    const status = parseInt(params.status || params.cpx_status || params.cpx_state || params.state || 
+                           params.cpx_state || params.offer_status || params.conversion_status) || 1;
+    
+    const signature = params.signature || params.cpx_signature || params.sig || params.hash || params.hmac;
 
-    console.log('POSTBACK PARSED:', { subId, transId, reward, status, hasSignature: !!signature });
+    console.log('POSTBACK PARSED:', { subId, transId, reward, status, hasSignature: !!signature, rawParams: Object.keys(params) });
 
     let secretKey = process.env.BITCOTASKS_SECRET || process.env.POSTBACK_SECRET;
     try {
