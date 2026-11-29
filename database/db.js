@@ -58,7 +58,11 @@ const orderSchema = new mongoose.Schema({
 const Order = mongoose.model('Order', orderSchema);
 
 const postbackSchema = new mongoose.Schema({
+    // transId is internally namespaced by provider + action to avoid collisions
+    // between networks and to allow a chargeback for a previously credited ID.
     transId: { type: String, required: true, unique: true },
+    provider: { type: String, default: 'bitcotasks' },
+    providerTransId: { type: String, default: '' },
     subId: { type: String, required: true },
     reward: { type: Number, default: 0 },
     offerName: { type: String, default: '' },
@@ -102,6 +106,8 @@ const siteConfigSchema = new mongoose.Schema({
     postbackSecret: { type: String, default: '' },
     bitcotasksApiKey: { type: String, default: '' },
     bitcotasksOfferwallUrl: { type: String, default: '' },
+    offerwallMeUrl: { type: String, default: '' },
+    offerwallMeSecret: { type: String, default: '' },
     tosContent: { type: String, default: '' },
     privacyContent: { type: String, default: '' },
     updatedAt: { type: Date, default: Date.now }

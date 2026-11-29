@@ -8,6 +8,7 @@
   },
   "scripts": {
     "start": "node server.js",
+    "test": "node --test",
     "deploy-commands": "node bot/deploy-commands.js"
   },
   "keywords": [],

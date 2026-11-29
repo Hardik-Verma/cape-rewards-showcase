@@ -1,17 +1,19 @@
 const express = require('express');
 const router = express.Router();
+const mongoose = require('mongoose');
 const crypto = require('crypto');
 const { v4: uuidv4 } = require('uuid');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const { User, Item, VerificationCode, Order, Postback, SiteConfig } = require('../database/db');
 const { OAuth2Client } = require('google-auth-library');
+const { parseOfferwallUrl, normalizeOfferwallProvider, verifyOfferwallSignature, buildPostbackRecordId } = require('../utils/offerwall');
 const multer = require('multer');
-const multipartNone = multer().none();
-// Bitcotasks sends HTTP POST as multipart/form-data (not urlencoded/json),
-// which express.json()/urlencoded cannot parse. Only run multer for multipart.
+const multipartNone = multer({ limits: { fields: 24, fieldNameSize: 100, fieldSize: 2048 } }).none();
+// Bitcotasks may send multipart/form-data, which express.json()/urlencoded cannot parse.
+// Only invoke multer for multipart callbacks; reject file uploads by using .none().
 const parseMultipart = (req, res, next) => {
-    const ct = req.headers['content-type'] || '';
+    const ct = (req.headers['content-type'] || '').toLowerCase();
     if (ct.includes('multipart/form-data')) return multipartNone(req, res, next);
     next();
 };
@@ -25,19 +27,17 @@ router.get('/config', async (req, res) => {
     let cashoutThreshold = 0;
     let offerwallHeight = 1600;
     let offerwallValid = false;
+    let offerwallMeValid = false;
     try {
         const config = await SiteConfig.findOne();
         if (config && config.discordInviteLink) discordInviteLink = config.discordInviteLink;
         if (config && config.currencyName) currencyName = config.currencyName;
         if (config && Number.isFinite(config.cashoutThreshold)) cashoutThreshold = config.cashoutThreshold;
         if (config && Number.isFinite(config.offerwallHeight) && config.offerwallHeight > 0) offerwallHeight = config.offerwallHeight;
-        const raw = (config?.bitcotasksOfferwallUrl || process.env.BITCOTASKS_URL || '').trim();
-        if (raw) {
-            const hasPlaceholder = /(\[[^\]]*\]|YOUR_|API_?KEY|OFFERWALL_ID|\{uid\}|\{user_id\}|example|demo)/i.test(raw);
-            const m = raw.match(/^(https?:\/\/[^/]+)\/offerwall\/([^/\s?#]+)/i);
-            const key = m ? m[2] : '';
-            offerwallValid = !hasPlaceholder && !!m && /^[A-Za-z0-9_\-]{8,64}$/.test(key);
-        }
+
+        const bcRaw = config?.bitcotasksOfferwallUrl || process.env.BITCOTASKS_URL || '';
+        offerwallValid = !!parseOfferwallUrl(bcRaw);
+        offerwallMeValid = !!parseOfferwallUrl(config?.offerwallMeUrl || '');
     } catch (e) {
         console.error('Error loading site config:', e);
     }
@@ -47,25 +47,25 @@ router.get('/config', async (req, res) => {
         currencyName,
         cashoutThreshold,
         offerwallHeight,
-        offerwallValid
+        offerwallValid,
+        offerwallMeValid
     });
 });
 
-// Server-side only helper: build the canonical Bitcotasks offerwall URL from DB config.
-// The API key is held here and NEVER returned to the browser.
-async function buildOfferwallUrl(userId) {
+// Server-side only helper: build the selected offerwall URL. API keys stay out of public config.
+async function buildOfferwallUrl(userId, provider) {
     try {
         const config = await SiteConfig.findOne();
-        const raw = (config?.bitcotasksOfferwallUrl || process.env.BITCOTASKS_URL || '').trim();
+        const raw = provider === 'offerwallme'
+            ? config?.offerwallMeUrl
+            : (config?.bitcotasksOfferwallUrl || process.env.BITCOTASKS_URL);
         if (!raw) return { valid: false, reason: 'empty' };
-        const hasPlaceholder = /(\[[^\]]*\]|YOUR_|API_?KEY|OFFERWALL_ID|\{uid\}|\{user_id\}|example|demo)/i.test(raw);
-        const m = raw.match(/^(https?:\/\/[^/]+)\/offerwall\/([^/\s?#]+)/i);
-        const origin = m ? m[1] : '';
-        const key = m ? m[2] : '';
-        if (hasPlaceholder || !m || !/^[A-Za-z0-9_\-]{8,64}$/.test(key)) {
-            return { valid: false, reason: 'badkey' };
-        }
-        return { valid: true, url: `${origin}/offerwall/${key}/${userId}` };
+        const parsed = parseOfferwallUrl(raw);
+        if (!parsed) return { valid: false, reason: 'invalid_config' };
+        return {
+            valid: true,
+            url: `${parsed.origin}/offerwall/${parsed.key}/${encodeURIComponent(String(userId))}`
+        };
     } catch (e) {
         console.error('Error building offerwall URL:', e);
         return { valid: false, reason: 'error' };
@@ -74,48 +74,52 @@ async function buildOfferwallUrl(userId) {
 
 // Safe status check (no secret data) so the page can show a config warning
 router.get('/offerwall/status', authenticateToken, async (req, res) => {
+    const provider = normalizeOfferwallProvider(req.query.provider || 'bitcotasks');
+    if (!provider) return res.status(400).json({ valid: false, reason: 'unknown_provider' });
     try {
-        const config = await SiteConfig.findOne();
-        const raw = (config?.bitcotasksOfferwallUrl || process.env.BITCOTASKS_URL || '').trim();
-        if (!raw) return res.json({ valid: false, reason: 'empty' });
-        const hasPlaceholder = /(\[[^\]]*\]|YOUR_|API_?KEY|OFFERWALL_ID|\{uid\}|\{user_id\}|example|demo)/i.test(raw);
-        const m = raw.match(/^(https?:\/\/[^/]+)\/offerwall\/([^/\s?#]+)/i);
-        const key = m ? m[2] : '';
-        if (hasPlaceholder || !m || !/^[A-Za-z0-9_\-]{8,64}$/.test(key)) {
-            return res.json({ valid: false, reason: 'badkey' });
-        }
-        res.json({ valid: true });
+        const built = await buildOfferwallUrl('check', provider);
+        if (!built.valid) return res.json({ valid: false, reason: built.reason });
+        res.json({ valid: true, provider });
     } catch (e) {
-        res.json({ valid: false, reason: 'error' });
+        console.error('Offerwall status check failed:', e);
+        res.status(500).json({ valid: false, reason: 'error' });
     }
 });
 
-// Short-lived, offerwall-scoped ticket — keeps the user's session JWT out of the iframe URL
+// Short-lived, offerwall-scoped ticket — keeps the user's session JWT out of the iframe URL.
 router.get('/offerwall/ticket', authenticateToken, (req, res) => {
-    const ticket = jwt.sign({ id: req.user.id, scope: 'offerwall' }, JWT_SECRET, { expiresIn: '2m' });
+    if (!req.user?.id || !mongoose.Types.ObjectId.isValid(String(req.user.id))) {
+        return res.status(401).json({ error: 'Invalid user session' });
+    }
+    const ticket = jwt.sign({ id: String(req.user.id), scope: 'offerwall' }, JWT_SECRET, { expiresIn: '2m' });
+    res.set('Cache-Control', 'no-store');
     res.json({ ticket });
 });
 
-// Offerwall gateway: keeps the API key on the server and 302s the iframe to
-// Bitcotasks, so the key never appears in our HTML, JS, DOM or API config.
+// Offerwall gateway keeps provider selection and URL construction server-side.
 router.get('/offerwall/go', async (req, res) => {
     res.set('Cache-Control', 'no-store, no-cache, must-revalidate');
-    res.set('Referrer-Policy', 'no-referrer');
+    // Preserve only the originating site, as recommended by standard cross-origin policy.
+    res.set('Referrer-Policy', 'strict-origin-when-cross-origin');
     res.set('X-Robots-Tag', 'noindex, nofollow');
 
-    const raw = req.query.ticket || req.query.token || (req.headers.authorization || '').replace(/^Bearer\s+/i, '') || '';
+    const provider = normalizeOfferwallProvider(req.query.provider || 'bitcotasks');
+    if (!provider) return res.status(400).send('Unknown offerwall provider');
+    const raw = req.query.ticket || (req.headers.authorization || '').replace(/^Bearer\s+/i, '') || '';
     if (!raw) return res.status(401).send('Not authorized');
 
     let userId;
     try {
         const payload = jwt.verify(raw, JWT_SECRET);
-        if (payload.scope && payload.scope !== 'offerwall') return res.status(403).send('Invalid ticket scope');
-        userId = payload.id;
+        if (payload.scope !== 'offerwall' || !mongoose.Types.ObjectId.isValid(String(payload.id || ''))) {
+            return res.status(403).send('Invalid offerwall ticket');
+        }
+        userId = String(payload.id);
     } catch (e) {
         return res.status(401).send('Not authorized');
     }
 
-    const built = await buildOfferwallUrl(userId);
+    const built = await buildOfferwallUrl(userId, provider);
     if (!built.valid) return res.status(500).send('Offerwall is not configured correctly.');
     res.redirect(302, built.url);
 });
@@ -189,8 +193,8 @@ router.post('/config/postback', authenticateAdmin, async (req, res) => {
 router.get('/config/bitcotasks', authenticateAdmin, async (req, res) => {
     try {
         const config = await SiteConfig.findOne();
-        res.json({ 
-            success: true, 
+        res.json({
+            success: true,
             apiKey: (config && config.bitcotasksApiKey) || '',
             offerwallUrl: (config && config.bitcotasksOfferwallUrl) || '',
             postbackSecret: (config && config.postbackSecret) || ''
@@ -203,19 +207,65 @@ router.get('/config/bitcotasks', authenticateAdmin, async (req, res) => {
 // POST Bitcotasks config (admin only)
 router.post('/config/bitcotasks', authenticateAdmin, async (req, res) => {
     const { apiKey, offerwallUrl, postbackSecret } = req.body;
+    const parsedUrl = parseOfferwallUrl(offerwallUrl);
+    if (!parsedUrl) return res.status(400).json({ error: 'Enter the HTTPS Offerwall URL from Bitcotasks, including /offerwall/ and the real API key.' });
+    if (typeof postbackSecret !== 'string' || postbackSecret.trim().length < 6) {
+        return res.status(400).json({ error: 'Enter the Bitcotasks Secret Key (at least 6 characters).' });
+    }
     try {
         await SiteConfig.findOneAndUpdate(
             {},
             {
-                bitcotasksApiKey: apiKey || '',
-                bitcotasksOfferwallUrl: offerwallUrl || '',
-                postbackSecret: postbackSecret || '',
+                bitcotasksApiKey: typeof apiKey === 'string' ? apiKey.trim() : parsedUrl.key,
+                bitcotasksOfferwallUrl: offerwallUrl.trim(),
+                postbackSecret: postbackSecret.trim(),
                 updatedAt: Date.now()
             },
-            { upsert: true, new: true }
+            { upsert: true, new: true, runValidators: true }
         );
         res.json({ success: true });
     } catch (e) {
+        console.error('Error saving Bitcotasks config:', e);
+        res.status(500).json({ error: 'Database error' });
+    }
+});
+
+// GET Offerwall.me config (admin only)
+router.get('/config/offerwallme', authenticateAdmin, async (req, res) => {
+    try {
+        const config = await SiteConfig.findOne();
+        res.json({
+            success: true,
+            offerwallUrl: (config && config.offerwallMeUrl) || '',
+            postbackSecret: (config && config.offerwallMeSecret) || ''
+        });
+    } catch (e) {
+        res.status(500).json({ error: 'Database error' });
+    }
+});
+
+// POST Offerwall.me config (admin only)
+router.post('/config/offerwallme', authenticateAdmin, async (req, res) => {
+    const { offerwallUrl, postbackSecret } = req.body;
+    if (!parseOfferwallUrl(offerwallUrl)) {
+        return res.status(400).json({ error: 'Enter the HTTPS Offerwall.me URL from My Apps, including /offerwall/ and the real API key.' });
+    }
+    if (typeof postbackSecret !== 'string' || postbackSecret.trim().length < 6) {
+        return res.status(400).json({ error: 'Enter the Offerwall.me Secret Key (at least 6 characters).' });
+    }
+    try {
+        await SiteConfig.findOneAndUpdate(
+            {},
+            {
+                offerwallMeUrl: offerwallUrl.trim(),
+                offerwallMeSecret: postbackSecret.trim(),
+                updatedAt: Date.now()
+            },
+            { upsert: true, new: true, runValidators: true }
+        );
+        res.json({ success: true });
+    } catch (e) {
+        console.error('Error saving Offerwall.me config:', e);
         res.status(500).json({ error: 'Database error' });
     }
 });
@@ -1243,105 +1293,116 @@ router.get('/config/email', authenticateAdmin, async (req, res) => {
     });
 });
 
-// --- BITCOTASKS S2S POSTBACK ---
-// Spec: GET/POST to postback URL with params:
-//   subId, transId, reward, status (1=credit, 2=chargeback), signature
-// Signature = md5(subId + transId + reward + SECRET_KEY)
-// MUST respond with exactly "ok" (lowercase) or Bitcotasks recovers/retries.
+// --- BITCOTASKS + OFFERWALL.ME S2S POSTBACK ---
+// Both providers use the same canonical callback fields and signature:
+// md5(subId + transId + reward + provider Secret Key)
+// The success body must be exactly "ok".
 router.all('/postback', parseMultipart, async (req, res) => {
-    console.log('=== POSTBACK RECEIVED ===', { method: req.method, query: req.query, body: req.body, headers: req.headers });
-    const params = { ...req.query, ...req.body };
-    
-    // Comprehensive parameter name support for ALL offerwall/survey providers
-    const subId = params.subId || params.sub_id || params.cpx_sub_id || params.cpx_subid || 
-                  params.user_id || params.uid || params.userid || params.sub || params.pub_sub_id || 
-                  params.pub_subid || params.publisher_sub_id || params.publisher_sub_id || params.sub1 || 
-                  params.sub2 || params.sid || params.user || params.username || params.member_id;
-    
-    const transId = params.transId || params.trans_id || params.transaction_id || params.trans_id || 
-                    params.cpx_trans_id || params.cpx_txn_id || params.cpx_transaction_id || params.cpx_tx_id ||
-                    params.tid || params.tx_id || params.txn_id || params.txid || params.tx || params.trid || 
-                    params.tid || params.click_id || params.clickid;
-    
-    const reward = params.reward || params.payout || params.amount || params.cpx_reward || 
-                   params.cpx_amount || params.cpx_payout || params.cpx_amount_earned || params.cpx_earning ||
-                   params.earning || params.value || params.currency_amount || params.points || params.cpx_points;
-    
-    const status = parseInt(params.status || params.cpx_status || params.cpx_state || params.state || 
-                           params.cpx_state || params.offer_status || params.conversion_status) || 1;
-    
-    const signature = params.signature || params.cpx_signature || params.sig || params.hash || params.hmac;
+    const params = { ...req.query, ...(req.body || {}) };
+    const subId = typeof params.subId === 'string' ? params.subId : '';
+    const providerTransId = typeof params.transId === 'string' ? params.transId : '';
+    const rewardText = (typeof params.reward === 'string' || typeof params.reward === 'number')
+        ? String(params.reward)
+        : '';
+    const statusText = params.status === undefined ? '' : String(params.status);
+    const signature = typeof params.signature === 'string' ? params.signature : '';
 
-    console.log('POSTBACK PARSED:', { subId, transId, reward, status, hasSignature: !!signature, rawParams: Object.keys(params) });
+    // Log parameter names only. Do not write signatures, full bodies, headers, or secrets to logs.
+    console.log('POSTBACK RECEIVED:', { method: req.method, paramNames: Object.keys(params) });
 
-    let secretKey = process.env.BITCOTASKS_SECRET || process.env.POSTBACK_SECRET;
+    if (!subId || !mongoose.Types.ObjectId.isValid(subId)) return res.status(400).send('invalid: missing or invalid subId');
+    if (!providerTransId || providerTransId.length > 180) return res.status(400).send('invalid: missing or invalid transId');
+    if (!/^\d+(?:\.\d+)?$/.test(rewardText)) return res.status(400).send('invalid: missing or invalid reward');
+    if (statusText !== '1' && statusText !== '2') return res.status(400).send('invalid: status must be 1 or 2');
+    if (!/^[a-f\d]{32}$/i.test(signature)) return res.status(401).send('invalid signature');
+
+    const rewardAmount = Number(rewardText);
+    if (!Number.isFinite(rewardAmount) || rewardAmount <= 0) return res.status(400).send('invalid: reward must be positive');
+    const status = Number(statusText);
+
+    let secretCandidates;
     try {
-        const config = await SiteConfig.findOne();
-        if (config && config.postbackSecret) secretKey = config.postbackSecret;
+        const config = await SiteConfig.findOne().select('postbackSecret offerwallMeSecret').lean();
+        secretCandidates = [
+            { key: process.env.BITCOTASKS_SECRET || process.env.POSTBACK_SECRET, provider: 'bitcotasks', source: 'env' },
+            { key: config?.postbackSecret, provider: 'bitcotasks', source: 'config' },
+            { key: config?.offerwallMeSecret, provider: 'offerwallme', source: 'config' }
+        ].filter(candidate => typeof candidate.key === 'string' && candidate.key.length > 0);
     } catch (e) {
-        console.error('Error loading postback secret from config:', e);
+        console.error('POSTBACK: failed to load provider secrets:', e.message);
+        return res.status(500).send('internal error');
     }
+    if (!secretCandidates.length) return res.status(500).send('server secret not configured');
 
-    console.log('POSTBACK SECRET CHECK:', { hasEnvSecret: !!(process.env.BITCOTASKS_SECRET || process.env.POSTBACK_SECRET), hasConfigSecret: !!secretKey, secretLength: secretKey?.length });
-
-    if (!subId) return res.status(400).send('invalid: missing subId');
-    if (!transId) return res.status(400).send('invalid: missing transId');
-    if (!secretKey) return res.status(500).send('invalid: server secret not configured');
-
-    // 1) Verify MD5 signature: md5(subId + transId + reward + secretKey)
-    const expectedSig = crypto.createHash('md5').update(`${subId}${transId}${reward}${secretKey}`).digest('hex');
-    console.log('POSTBACK SIG CHECK:', { expectedSig, receivedSig: signature, match: signature.toLowerCase() === expectedSig.toLowerCase() });
-    if (!signature || signature.toLowerCase() !== expectedSig.toLowerCase()) {
-        console.error(`SIGNATURE MISMATCH: subId=${subId}, transId=${transId}, reward=${reward}, expected=${expectedSig}, received=${signature}`);
+    let matchedProvider = null;
+    for (const candidate of secretCandidates) {
+        if (verifyOfferwallSignature(subId, providerTransId, rewardText, signature, candidate.key)) {
+            matchedProvider = candidate.provider;
+            break;
+        }
+    }
+    if (!matchedProvider) {
+        console.warn('POSTBACK REJECTED: signature mismatch', { subId, providerTransId, status });
         return res.status(401).send('invalid signature');
     }
 
-    const rewardAmount = parseFloat(reward) || 0;
+    // Keep each provider's IDs independent and allow one credit plus one later chargeback.
+    const action = status === 2 ? 'chargeback' : 'credit';
+    const storedTransId = buildPostbackRecordId(matchedProvider, status, providerTransId);
+    const offerName = typeof params.offer_name === 'string' ? params.offer_name.slice(0, 200) : '';
 
-    // 2) Idempotency lock: record the transaction FIRST so a retried postback
-    //    (e.g. after a network timeout) can never double-credit the user.
-    try {
-        await Postback.create({
-            transId,
-            subId,
-            reward: rewardAmount,
-            offerName: params.offer_name || '',
-            status
-        });
-    } catch (err) {
-        if (err && err.code === 11000) return res.send('ok'); // Already processed
-        console.error('POSTBACK: could not record transaction:', err);
-        return res.status(500).send('internal error');
+    // Backward compatibility: legacy Bitcotasks rows used the raw transaction ID.
+    if (matchedProvider === 'bitcotasks') {
+        try {
+            const legacyRow = await Postback.exists({ transId: providerTransId, status });
+            if (legacyRow) return res.status(200).send('ok');
+        } catch (e) {
+            console.error('POSTBACK: failed checking legacy transaction:', e.message);
+            return res.status(500).send('internal error');
+        }
     }
 
+    // Persist the idempotency record and balance change atomically. This avoids losing a
+    // credit if the process exits between recording the transaction and updating balance.
+    const session = await mongoose.startSession();
     try {
-        const user = await User.findById(subId);
-        if (!user) {
-            console.error(`POSTBACK: user not found for subId=${subId}`);
-            await Postback.deleteOne({ transId }); // release lock so a retry still credits
-            return res.status(404).send('invalid: user not found');
-        }
+        await session.withTransaction(async () => {
+            await Postback.create([{
+                transId: storedTransId,
+                provider: matchedProvider,
+                providerTransId,
+                subId,
+                reward: rewardAmount,
+                offerName,
+                status
+            }], { session });
 
-        // 3) Handle credit vs chargeback
-        if (status === 2) {
-            user.balance = Math.max(0, user.balance - rewardAmount);
-        } else {
-            user.balance += rewardAmount;
-        }
-        await user.save();
+            const user = await User.findById(subId).session(session);
+            if (!user) {
+                const error = new Error('POSTBACK_USER_NOT_FOUND');
+                error.code = 'POSTBACK_USER_NOT_FOUND';
+                throw error;
+            }
+            user.balance = status === 2
+                ? Math.max(0, Number(user.balance) - rewardAmount)
+                : Number(user.balance) + rewardAmount;
+            await user.save({ session });
+        });
 
-        console.log(`POSTBACK OK: ${status === 2 ? 'CHARGEBACK' : 'CREDIT'} ${rewardAmount} pts to ${subId} (trans ${transId})`);
-        res.status(200).send('ok');
+        console.log(`POSTBACK OK: provider=${matchedProvider} action=${action} reward=${rewardAmount} user=${subId} transId=${providerTransId}`);
+        return res.status(200).send('ok');
     } catch (e) {
-        // If the credit write failed, release the lock so a retry can re-credit.
-        await Postback.deleteOne({ transId }).catch(() => {});
-        console.error('DATABASE ERROR (Postback):', e);
-        res.status(500).send('internal error');
+        if (e?.code === 11000) return res.status(200).send('ok'); // idempotent retry
+        if (e?.code === 'POSTBACK_USER_NOT_FOUND') return res.status(404).send('invalid: user not found');
+        console.error('POSTBACK PROCESSING ERROR:', { code: e?.code, message: e?.message });
+        return res.status(500).send('internal error');
+    } finally {
+        await session.endSession();
     }
 });
 
 // Test postback helper (admin-only; used for manual testing). Previously public —
-// it credited users without signature checks. Only signed BitcoTasks postbacks hit /postback.
+// it credited users without signature checks. Only signed provider callbacks hit /postback.
 router.all('/test-postback', authenticateAdmin, async (req, res) => {
     const params = { ...req.query, ...req.body };
     const subId = params.subId || params.user_id || params.uid || params.user;

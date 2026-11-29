@@ -135,10 +135,10 @@
             </div>
         </div>
     
-        <!-- Offers Grid -->
-        <div class="w-full grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4" id="offers-grid">
-            <div class="col-span-full text-center py-12">
-                <div class="text-gray-500 text-xs uppercase tracking-widest font-bold animate-pulse">Loading offers…</div>
+        <!-- Task provider picker and offerwall -->
+        <div class="w-full" id="offers-grid">
+            <div class="text-center py-12">
+                <div class="text-gray-500 text-xs uppercase tracking-widest font-bold animate-pulse">Loading task options…</div>
             </div>
         </div>
     
@@ -272,6 +272,7 @@
                 }
                 currentUser = data.user;
                 setBalance(currentUser.balance);
+                try { document.title = `EARN 💰 ${currentUser.balance} PTS | CAPEVERSE`; } catch (e) {}
                 
                 // Now we can init offers since we have user ID
                 initOffers();
@@ -310,6 +311,7 @@
 
         const offersGrid = document.getElementById('offers-grid');
         let siteConfig = {};
+        let localProviderPreview = false;
 
         async function fetchSiteConfig() {
             try {
@@ -322,32 +324,86 @@
         }
 
         async function initOffers() {
-            // The API key never reaches this page — the server builds the offerwall URL
-            // and the iframe is served through a keyless gateway endpoint.
             await fetchSiteConfig();
             applySiteConfig();
 
+            const params = new URLSearchParams(window.location.search);
+            localProviderPreview = ['localhost', '127.0.0.1', '::1'].includes(window.location.hostname) && params.get('providerPreview') === '1';
+            const requestedProvider = params.get('provider');
+            const requestedIsAvailable = localProviderPreview || (requestedProvider === 'offerwallme'
+                ? siteConfig.offerwallMeValid
+                : requestedProvider === 'bitcotasks' && siteConfig.offerwallValid);
+
+            if (requestedIsAvailable) {
+                await showOfferwall(requestedProvider);
+            } else {
+                showTaskProviderPicker();
+            }
+        }
+
+        function showTaskProviderPicker() {
+            const pickerUrl = new URL(window.location.href);
+            pickerUrl.searchParams.delete('provider');
+            history.replaceState(null, '', pickerUrl);
+            const offerwallMeReady = localProviderPreview || !!siteConfig.offerwallMeValid;
+            const bitcotasksReady = localProviderPreview || !!siteConfig.offerwallValid;
+            offersGrid.innerHTML = `
+                <section class="w-full max-w-3xl mx-auto text-center">
+                    <p class="text-[10px] text-gray-500 uppercase tracking-[0.25em] font-bold mb-3">Ready to earn?</p>
+                    <h3 class="text-2xl sm:text-3xl font-black uppercase tracking-tight text-white mb-3">Complete tasks, earn points</h3>
+                    <p class="text-sm text-gray-400 mb-8">Choose offers or surveys and earn points for your Capeverse balance.</p>
+                    <div class="flex flex-col items-center">
+                        <button onclick="selectTaskProvider('offerwallme')" ${offerwallMeReady ? '' : 'disabled'} class="group w-full max-w-xl rounded-2xl border border-white/20 bg-white px-8 py-6 text-black transition-all hover:bg-gray-200 hover:shadow-[0_0_30px_rgba(255,255,255,0.12)] disabled:opacity-40 disabled:cursor-not-allowed">
+                            <span class="block text-[10px] font-black uppercase tracking-[0.2em] text-gray-500 mb-2">${offerwallMeReady ? 'Recommended' : 'Unavailable'}</span>
+                            <span class="block text-2xl sm:text-3xl font-black uppercase tracking-tight">Start Tasks</span>
+                            <span class="block text-sm text-gray-600 mt-2">${offerwallMeReady ? 'Open the main task wall' : 'Offerwall.me is not configured yet'}</span>
+                        </button>
+                        <div class="mt-5 text-xs text-gray-500">
+                            ${bitcotasksReady
+                                ? `Need a backup? <button onclick="selectTaskProvider('bitcotasks')" class="font-semibold text-gray-400 underline underline-offset-4 decoration-white/20 hover:text-white hover:decoration-white/60 transition-colors">Try Backup Tasks with Bitcotasks →</button>`
+                                : '<span class="text-gray-600">Backup Tasks · Bitcotasks is unavailable</span>'}
+                        </div>
+                    </div>
+                </section>
+            `;
+        }
+
+        function selectTaskProvider(provider) {
+            const configured = localProviderPreview || (provider === 'offerwallme' ? siteConfig.offerwallMeValid : siteConfig.offerwallValid);
+            if (!configured) return;
+            const nextUrl = new URL(window.location.href);
+            nextUrl.searchParams.set('provider', provider);
+            history.replaceState(null, '', nextUrl);
+            showOfferwall(provider);
+        }
+
+        async function showOfferwall(provider) {
+            const providerName = provider === 'offerwallme' ? 'Offerwall.me' : 'Bitcotasks';
+            if (localProviderPreview) {
+                showDemoOfferwall(provider);
+                return;
+            }
+            const isConfigured = provider === 'offerwallme' ? siteConfig.offerwallMeValid : siteConfig.offerwallValid;
+            if (!isConfigured) {
+                showTaskProviderPicker();
+                return;
+            }
+
+            offersGrid.innerHTML = '<div class="text-center py-12"><div class="text-gray-500 text-xs uppercase tracking-widest font-bold animate-pulse">Loading ' + providerName + '…</div></div>';
+
             try {
-                const statusRes = await fetch('/api/offerwall/status', {
+                const statusRes = await fetch(`/api/offerwall/status?provider=${provider}`, {
                     headers: { 'Authorization': `Bearer ${authToken}` }
                 });
                 const status = await statusRes.json();
-
                 if (!status.valid) {
-                    const waiting = status.reason === 'empty';
-                    offersGrid.innerHTML = `
-                        <div class="col-span-full text-center py-12 bg-[#0a0a0a] border border-white/5 rounded-2xl p-6">
-                            <div class="text-yellow-500 font-bold text-base mb-2">Offerwall Coming Soon</div>
-                            <p class="text-gray-400 text-xs max-w-md mx-auto mb-4">${waiting ? "The offers section isn't configured yet." : "The Bitcotasks offerwall connection is invalid."} Please contact the administrator if this persists.</p>
-                        </div>
-                    `;
+                    offersGrid.innerHTML = `<div class="text-center py-12 bg-[#0a0a0a] border border-white/5 rounded-2xl p-6"><div class="text-yellow-500 font-bold text-base mb-2">${providerName} is unavailable</div><p class="text-gray-400 text-sm">Please try the other task wall below.</p>${renderProviderSwitch(provider)}</div>`;
                     return;
                 }
             } catch (e) {
                 console.error('Offerwall status check failed:', e);
             }
 
-            // Grab a short-lived scoped ticket instead of exposing the session JWT in the iframe URL
             let ticket = null;
             try {
                 const tRes = await fetch('/api/offerwall/ticket', {
@@ -360,24 +416,88 @@
             }
 
             if (!ticket) {
-                offersGrid.innerHTML = `
-                    <div class="col-span-full text-center py-12 bg-[#0a0a0a] border border-white/5 rounded-2xl p-6">
-                        <div class="text-yellow-500 font-bold text-base mb-2">Offerwall Not Ready</div>
-                        <p class="text-gray-400 text-xs max-w-md mx-auto mb-4">Please refresh the page to load the offers.</p>
-                    </div>
-                `;
+                offersGrid.innerHTML = `<div class="text-center py-12 bg-[#0a0a0a] border border-white/5 rounded-2xl p-6"><div class="text-yellow-500 font-bold text-base mb-2">Offerwall Not Ready</div><p class="text-gray-400 text-sm">Please refresh the page to load the offers.</p>${renderProviderSwitch(provider)}</div>`;
                 return;
             }
 
-            // Keyless iframe — the server 302s this to Bitcotasks without exposing the key
+            const iframeHeight = Number.isFinite(siteConfig.offerwallHeight) && siteConfig.offerwallHeight > 0 ? siteConfig.offerwallHeight : 1600;
             offersGrid.innerHTML = `
-                <div class="col-span-full flex flex-col gap-3">
-                    <p class="text-[10px] text-gray-500 uppercase tracking-widest font-bold">Complete offers below to earn points instantly.</p>
-                    <div class="w-full rounded-2xl overflow-hidden border border-white/10" style="height: ${(Number.isFinite(siteConfig.offerwallHeight) && siteConfig.offerwallHeight > 0 ? siteConfig.offerwallHeight : 1600)}px;">
-                        <iframe id="offerwall-frame" src="/api/offerwall/go?ticket=${encodeURIComponent(ticket)}" title="Bitcotasks Offerwall" class="w-full h-full" style="border:0; background:#ffffff;" loading="lazy" referrerpolicy="no-referrer" allow="clipboard-write"></iframe>
+                <div class="w-full flex flex-col gap-4">
+                    <div class="flex flex-wrap items-center justify-between gap-3">
+                        <div><p class="text-[10px] text-gray-500 uppercase tracking-widest font-bold">${providerName}</p><p class="text-xs text-gray-400 mt-1">Complete tasks below to earn points.</p></div>
+                        <button onclick="showTaskProviderPicker()" class="text-[11px] text-gray-400 hover:text-white border border-white/10 hover:border-white/25 rounded-lg px-3 py-2 transition-colors">Choose another wall</button>
+                    </div>
+                    <div class="w-full rounded-2xl overflow-hidden border border-white/10 bg-white" style="height:${iframeHeight}px;">
+                        <iframe id="offerwall-frame" src="/api/offerwall/go?ticket=${encodeURIComponent(ticket)}&provider=${provider}" title="${providerName} Offerwall" class="w-full h-full" style="border:0; background:#ffffff;" loading="lazy" allow="clipboard-write"></iframe>
+                    </div>
+                    <div class="flex flex-col sm:flex-row items-center justify-between gap-3 border-t border-white/10 pt-5">
+                        <button onclick="openOfferwallTab('${provider}')" class="text-[11px] text-gray-500 hover:text-white uppercase tracking-widest font-bold transition-colors">Wall not loading? Open in a new tab →</button>
+                        ${renderProviderSwitch(provider)}
                     </div>
                 </div>
             `;
+        }
+
+        function showDemoOfferwall(provider) {
+            const providerName = provider === 'offerwallme' ? 'Offerwall.me' : 'Bitcotasks';
+            const previewOffers = provider === 'offerwallme'
+                ? [
+                    { type: 'SURVEY', title: 'Quick opinion survey', detail: 'Answer a few questions about everyday products.', reward: '150 PTS' },
+                    { type: 'OFFER', title: 'Try a new app', detail: 'Install and explore a featured mobile app.', reward: '320 PTS' },
+                    { type: 'SURVEY', title: 'Shopping habits study', detail: 'Share your preferences in a short survey.', reward: '240 PTS' }
+                ]
+                : [
+                    { type: 'SURVEY', title: 'Backup survey offer', detail: 'Example Bitcotasks survey listing.', reward: '125 PTS' },
+                    { type: 'TASK', title: 'Complete a partner task', detail: 'Example task from the backup offerwall.', reward: '280 PTS' },
+                    { type: 'OFFER', title: 'Explore a partner offer', detail: 'Example offer listing for layout testing.', reward: '200 PTS' }
+                ];
+            const cards = previewOffers.map(offer => `
+                <article class="rounded-xl border border-gray-200 bg-white p-5 text-gray-900 shadow-sm">
+                    <div class="flex items-center justify-between gap-3 mb-4">
+                        <span class="rounded-full bg-gray-100 px-3 py-1 text-[10px] font-bold uppercase tracking-widest text-gray-500">${offer.type}</span>
+                        <span class="text-sm font-black text-emerald-700">${offer.reward}</span>
+                    </div>
+                    <h4 class="font-bold text-base">${offer.title}</h4>
+                    <p class="mt-2 text-sm text-gray-600">${offer.detail}</p>
+                    <button disabled class="mt-5 w-full rounded-lg bg-gray-100 px-4 py-3 text-xs font-bold uppercase tracking-widest text-gray-400 cursor-not-allowed">Preview only</button>
+                </article>
+            `).join('');
+
+            offersGrid.innerHTML = `
+                <div class="w-full flex flex-col gap-5">
+                    <div class="rounded-xl border border-amber-500/30 bg-amber-950/30 px-4 py-3 text-center text-xs text-amber-200">
+                        LOCAL PREVIEW — ${providerName} demo layout. These are sample offers; nothing opens and no points are awarded.
+                    </div>
+                    <div class="flex flex-wrap items-center justify-between gap-3">
+                        <div><p class="text-[10px] text-gray-500 uppercase tracking-widest font-bold">${providerName} · Preview</p><p class="text-xs text-gray-400 mt-1">This mock lets you check the provider layout and switching controls.</p></div>
+                        <button onclick="showTaskProviderPicker()" class="text-[11px] text-gray-400 hover:text-white border border-white/10 hover:border-white/25 rounded-lg px-3 py-2 transition-colors">Choose another wall</button>
+                    </div>
+                    <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">${cards}</div>
+                    <div class="flex justify-end border-t border-white/10 pt-5">${renderProviderSwitch(provider)}</div>
+                </div>
+            `;
+        }
+
+        function renderProviderSwitch(currentProvider) {
+            const nextProvider = currentProvider === 'offerwallme' ? 'bitcotasks' : 'offerwallme';
+            const isAvailable = localProviderPreview || (nextProvider === 'offerwallme' ? siteConfig.offerwallMeValid : siteConfig.offerwallValid);
+            if (!isAvailable) return '<span class="text-[11px] text-gray-600">The other task wall is not available right now.</span>';
+            const buttonText = nextProvider === 'bitcotasks' ? 'Switch to Backup Tasks · Bitcotasks →' : 'Switch to Start Tasks · Offerwall.me →';
+            return `<button onclick="selectTaskProvider('${nextProvider}')" class="text-[11px] text-gray-400 hover:text-white border border-white/10 hover:border-white/25 rounded-lg px-3 py-2 transition-colors">${buttonText}</button>`;
+        }
+
+        // Opens the chosen provider in a new tab using a fresh short-lived ticket.
+        async function openOfferwallTab(provider) {
+            try {
+                const tRes = await fetch('/api/offerwall/ticket', {
+                    headers: { 'Authorization': `Bearer ${authToken}` }
+                });
+                const tData = await tRes.json();
+                if (!tData.ticket) return alert('Could not load the offerwall. Please refresh and try again.');
+                window.open(`/api/offerwall/go?ticket=${encodeURIComponent(tData.ticket)}&provider=${provider}`, '_blank', 'noopener');
+            } catch (e) {
+                alert('Could not load the offerwall. Please refresh and try again.');
+            }
         }
 
         // Generate Cashout Rewards from DB
@@ -468,6 +588,7 @@
                         const earned = data.user.balance - currentUser.balance;
                         currentUser.balance = data.user.balance;
                         setBalance(currentUser.balance);
+                        try { document.title = `EARN 💰 ${currentUser.balance} PTS | CAPEVERSE`; } catch (e) {}
                         alert(`Offer completed on partner site! You earned ${earned} ${CONFIG.currencyName}.`);
                     } else if (data.user.balance < currentUser.balance) {
                         // Balance went down (e.g. from cashout or admin edit), just update silently
@@ -617,18 +738,24 @@
 
             
 
-            // PROXY / VPN DETECTION — blocks reward earning from proxies per ToS
+            // PROXY / VPN DETECTION — hard-blocks explicit proxies per ToS;
+            // relay/mobile networks (e.g. iCloud Private Relay) only get a notice.
             fetch('/api/proxy-check')
                 .then(r => r.json())
                 .then(check => {
-                    if (check && check.blocked) {
-                        const banner = document.createElement('div');
+                    if (!check || (!check.blocked && !check.relay)) return;
+                    const banner = document.createElement('div');
+                    if (check.blocked) {
                         banner.className = 'fixed top-20 left-0 right-0 z-[90] bg-red-950/90 border-b border-red-600/40 px-4 py-3 text-center';
                         banner.innerHTML = '<span class="text-red-300 text-xs font-bold uppercase tracking-widest">⚑ Proxy / VPN detected. Earning through proxies is prohibited by our <a href="/tos.html" class="underline hover:text-white">Terms of Service</a> and may result in your points being voided.</span>';
                         document.body.appendChild(banner);
 
                         const offerwallFrame = document.getElementById('offerwall-frame');
                         if (offerwallFrame) offerwallFrame.style.pointerEvents = 'none';
+                    } else {
+                        banner.className = 'fixed top-20 left-0 right-0 z-[90] bg-yellow-950/90 border-b border-yellow-600/40 px-4 py-3 text-center';
+                        banner.innerHTML = '<span class="text-yellow-300 text-xs font-bold uppercase tracking-widest">You appear to be on a relay or mobile network (e.g. iCloud Private Relay). You can keep earning — if offers misbehave, try turning it off.</span>';
+                        document.body.appendChild(banner);
                     }
                 })
                 .catch(() => {});

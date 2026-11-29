@@ -177,7 +177,7 @@
             <div id="tab-settings" class="hidden space-y-6 max-w-2xl">
                 <div>
                     <h2 class="text-lg font-bold uppercase tracking-widest">Site Settings</h2>
-                    <p class="text-gray-500 text-xs mt-1">Bitcotasks configuration, Discord, and account security.</p>
+                    <p class="text-gray-500 text-xs mt-1">Offerwall providers, Discord, and account security.</p>
                 </div>
 
                 <div class="glass-panel rounded-2xl p-6">
@@ -187,15 +187,43 @@
                         <div>
                             <label class="block text-[10px] text-gray-500 uppercase tracking-widest font-bold mb-1">Offerwall URL</label>
                             <input type="text" id="setting-bitcotasks-url" class="w-full bg-black/50 border border-white/10 text-white text-sm rounded-lg p-3" placeholder="https://bitcotasks.com/offerwall/YOUR_API_KEY/">
-                            <p class="text-[10px] text-gray-600 mt-1">Full URL including <code>/offerwall/</code> and trailing slash. The API key is extracted automatically.</p>
+                            <p class="text-[10px] text-gray-600 mt-1">Enter through the API key only, e.g. <code>https://bitcotasks.com/offerwall/KEY/</code>. Do not include a user ID; the server adds it for each user. HTTPS required.</p>
                         </div>
                         <div>
                             <label class="block text-[10px] text-gray-500 uppercase tracking-widest font-bold mb-1">Postback Secret Key</label>
-                            <input type="text" id="setting-postback-secret" class="w-full bg-black/50 border border-white/10 text-white text-sm rounded-lg p-3" placeholder="Secret Key from Bitcotasks Dashboard">
+                            <input type="password" id="setting-postback-secret" autocomplete="new-password" class="w-full bg-black/50 border border-white/10 text-white text-sm rounded-lg p-3" placeholder="Secret Key from Bitcotasks Dashboard">
                             <p class="text-[10px] text-gray-600 mt-1">Used for <code>md5(subId + transId + reward + SecretKey)</code> signature verification. Must match Bitcotasks Dashboard → Secret Key.</p>
                         </div>
                         <button onclick="saveBitcotasksConfig()" class="bg-white text-black hover:bg-gray-200 px-6 py-3 rounded-lg text-[10px] font-black uppercase tracking-widest transition-colors whitespace-nowrap">Save Bitcotasks Config</button>
                     </div>
+                </div>
+
+                <div class="glass-panel rounded-2xl p-6">
+                    <h3 class="text-sm font-bold uppercase tracking-widest mb-3">Offerwall.me Configuration</h3>
+                    <p class="text-[11px] text-gray-600 mb-4">Offerwall.me is the primary wall used by <b>Start Tasks</b>; Bitcotasks remains available as the backup wall. Get the URL and Secret Key from <b>Offerwall.me → My Apps → Edit</b>.</p>
+                    <div class="space-y-3">
+                        <div>
+                            <label class="block text-[10px] text-gray-500 uppercase tracking-widest font-bold mb-1">Offerwall URL</label>
+                            <input type="text" id="setting-offerwallme-url" class="w-full bg-black/50 border border-white/10 text-white text-sm rounded-lg p-3" placeholder="https://new.offerwall.info/offerwall/YOUR_API_KEY/">
+                            <p class="text-[10px] text-gray-600 mt-1">Enter through the API key only, e.g. <code>https://new.offerwall.info/offerwall/KEY/</code>. Do not include a user ID; the server adds it for each user. HTTPS required.</p>
+                        </div>
+                        <div>
+                            <label class="block text-[10px] text-gray-500 uppercase tracking-widest font-bold mb-1">Postback Secret Key</label>
+                            <input type="password" id="setting-offerwallme-secret" autocomplete="new-password" class="w-full bg-black/50 border border-white/10 text-white text-sm rounded-lg p-3" placeholder="Secret Key from Offerwall.me Dashboard">
+                            <p class="text-[10px] text-gray-600 mt-1">Used for <code>md5(subId + transId + reward + SecretKey)</code> signature verification. Must match Offerwall.me Dashboard → Secret Key.</p>
+                        </div>
+                        <button onclick="saveOfferwallMeConfig()" class="bg-white text-black hover:bg-gray-200 px-6 py-3 rounded-lg text-[10px] font-black uppercase tracking-widest transition-colors whitespace-nowrap">Save Offerwall.me Config</button>
+                    </div>
+                </div>
+
+                <div class="glass-panel rounded-2xl p-6">
+                    <h3 class="text-sm font-bold uppercase tracking-widest mb-3">Offerwall.me Postback URL</h3>
+                    <p class="text-[11px] text-gray-600 mb-3">Paste this URL into the <b>Offerwall.me Dashboard → Postback URL</b> field. Offerwall.me sends POST with form data automatically — same format as Bitcotasks.</p>
+                    <div class="flex items-center gap-2">
+                        <code id="setting-offerwallme-postback-url" class="flex-grow text-[11px] text-emerald-400 bg-black/50 border border-white/10 rounded-lg p-3 break-all">https://YOUR-DOMAIN.com/api/postback</code>
+                        <button onclick="copyPostbackURL()" class="bg-white text-black hover:bg-gray-200 px-4 py-3 rounded-lg text-[10px] font-black uppercase tracking-widest transition-colors whitespace-nowrap">Copy</button>
+                    </div>
+                    <p class="text-[11px] text-gray-600 mt-2">Signature: <b>md5(subId + transId + reward + SecretKey)</b> — must respond with exactly <code class="text-emerald-400">ok</code>. Same postback endpoint as Bitcotasks; both secrets are tried automatically.</p>
                 </div>
 
                 <div class="glass-panel rounded-2xl p-6">
@@ -1152,6 +1180,16 @@
                 }
             } catch (e) {}
 
+            // Load Offerwall.me config
+            try {
+                const res = await fetchWithAuth('/api/config/offerwallme');
+                const data = await res.json();
+                if (data.success) {
+                    document.getElementById('setting-offerwallme-url').value = data.offerwallUrl || '';
+                    document.getElementById('setting-offerwallme-secret').value = data.postbackSecret || '';
+                }
+            } catch (e) {}
+
             loadBotAccess();
             loadCustomization();
 
@@ -1206,6 +1244,28 @@
                 const data = await res.json();
                 if (data.success) {
                     alert('Bitcotasks config saved!');
+                } else {
+                    alert('Error: ' + data.error);
+                }
+            } catch (e) {
+                alert('Network error');
+            }
+        }
+
+        async function saveOfferwallMeConfig() {
+            const offerwallUrl = document.getElementById('setting-offerwallme-url').value.trim();
+            const postbackSecret = document.getElementById('setting-offerwallme-secret').value.trim();
+            if (!offerwallUrl) return alert('Offerwall URL is required');
+            if (!postbackSecret || postbackSecret.length < 6) return alert('Postback Secret must be at least 6 characters');
+
+            try {
+                const res = await fetchWithAuth('/api/config/offerwallme', {
+                    method: 'POST',
+                    body: JSON.stringify({ offerwallUrl, postbackSecret })
+                });
+                const data = await res.json();
+                if (data.success) {
+                    alert('Offerwall.me config saved!');
                 } else {
                     alert('Error: ' + data.error);
                 }
