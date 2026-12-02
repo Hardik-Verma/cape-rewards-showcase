@@ -26,6 +26,9 @@ router.get('/config', async (req, res) => {
     let currencyName = 'Points';
     let cashoutThreshold = 0;
     let offerwallHeight = 1600;
+    let offerwallPrimaryLabel = 'Start Tasks';
+    let offerwallBackupLabel = 'Backup Tasks';
+    let offerwallAccent = '#3b82f6';
     let offerwallValid = false;
     let offerwallMeValid = false;
     try {
@@ -34,6 +37,9 @@ router.get('/config', async (req, res) => {
         if (config && config.currencyName) currencyName = config.currencyName;
         if (config && Number.isFinite(config.cashoutThreshold)) cashoutThreshold = config.cashoutThreshold;
         if (config && Number.isFinite(config.offerwallHeight) && config.offerwallHeight > 0) offerwallHeight = config.offerwallHeight;
+        if (config?.offerwallPrimaryLabel) offerwallPrimaryLabel = config.offerwallPrimaryLabel;
+        if (config?.offerwallBackupLabel) offerwallBackupLabel = config.offerwallBackupLabel;
+        if (config?.offerwallAccent) offerwallAccent = config.offerwallAccent;
 
         const bcRaw = config?.bitcotasksOfferwallUrl || process.env.BITCOTASKS_URL || '';
         offerwallValid = !!parseOfferwallUrl(bcRaw);
@@ -47,6 +53,9 @@ router.get('/config', async (req, res) => {
         currencyName,
         cashoutThreshold,
         offerwallHeight,
+        offerwallPrimaryLabel,
+        offerwallBackupLabel,
+        offerwallAccent,
         offerwallValid,
         offerwallMeValid
     });
@@ -281,6 +290,9 @@ router.get('/config/customization', authenticateAdmin, async (req, res) => {
                 currencyName: (config && config.currencyName) || 'Points',
                 cashoutThreshold: (config && Number.isFinite(config.cashoutThreshold)) ? config.cashoutThreshold : 0,
                 offerwallHeight: (config && Number.isFinite(config.offerwallHeight)) ? config.offerwallHeight : 1600,
+                offerwallPrimaryLabel: (config && config.offerwallPrimaryLabel) || 'Start Tasks',
+                offerwallBackupLabel: (config && config.offerwallBackupLabel) || 'Backup Tasks',
+                offerwallAccent: (config && config.offerwallAccent) || '#3b82f6',
                 giveawayCodeExpiryHours: (config && Number.isFinite(config.giveawayCodeExpiryHours)) ? config.giveawayCodeExpiryHours : 1
             },
             botTexts: { ...DEFAULT_BOT_TEXTS, ...((config && config.botTexts) || {}) },
@@ -311,6 +323,21 @@ router.post('/config/customization', authenticateAdmin, async (req, res) => {
                 const v = parseInt(site.offerwallHeight, 10);
                 if (!Number.isFinite(v) || v < 400 || v > 4000) return res.status(400).json({ error: 'Offerwall height must be 400–4000' });
                 update.offerwallHeight = v;
+            }
+            if (site.offerwallPrimaryLabel !== undefined) {
+                const v = String(site.offerwallPrimaryLabel).trim().slice(0, 30);
+                if (!v) return res.status(400).json({ error: 'Primary task label is required' });
+                update.offerwallPrimaryLabel = v;
+            }
+            if (site.offerwallBackupLabel !== undefined) {
+                const v = String(site.offerwallBackupLabel).trim().slice(0, 30);
+                if (!v) return res.status(400).json({ error: 'Backup task label is required' });
+                update.offerwallBackupLabel = v;
+            }
+            if (site.offerwallAccent !== undefined) {
+                const v = String(site.offerwallAccent).trim().toLowerCase();
+                if (!/^#[0-9a-f]{6}$/.test(v)) return res.status(400).json({ error: 'Offerwall accent must be a 6-digit hex color' });
+                update.offerwallAccent = v;
             }
             if (site.giveawayCodeExpiryHours !== undefined) {
                 const v = parseFloat(site.giveawayCodeExpiryHours);

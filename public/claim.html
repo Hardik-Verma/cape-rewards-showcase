@@ -113,7 +113,7 @@
         <div class="w-full flex flex-col md:flex-row gap-6 mb-12 items-center justify-between">
             <div class="text-center md:text-left">
                 <h2 class="text-4xl md:text-5xl font-black uppercase tracking-tighter text-transparent bg-clip-text bg-gradient-to-b from-white to-gray-500 mb-2">Earn</h2>
-                <p class="text-sm tracking-widest uppercase text-gray-500 font-semibold">Complete tasks to earn points.</p>
+                <p id="earn-subtitle" class="text-sm tracking-widest uppercase text-gray-500 font-semibold">Complete tasks to earn points.</p>
             </div>
             
             <!-- Cashout Card -->
@@ -121,7 +121,7 @@
                 <div class="glass-panel w-full rounded-2xl p-6 relative flex flex-col gap-4 bg-[#0a0a0a]">
                     <div class="flex justify-between items-center border-b border-white/10 pb-4">
                         <span class="text-gray-400 uppercase tracking-widest text-xs font-bold">Balance</span>
-                        <span class="text-emerald-400 font-black text-xl" id="balance-display">0 <span class="text-sm text-gray-500 uppercase" id="currency-label">PTS</span></span>
+                        <span class="text-emerald-400 font-black text-xl" id="balance-display">0 <span class="text-sm text-gray-500 uppercase" id="currency-label">Points</span></span>
                     </div>
                     <div class="flex justify-end items-center gap-2">
                         <a href="/history.html" title="Order History" class="bg-white/5 text-gray-400 hover:text-white py-3 px-4 rounded-xl transition-colors block">
@@ -272,7 +272,7 @@
                 }
                 currentUser = data.user;
                 setBalance(currentUser.balance);
-                try { document.title = `EARN 💰 ${currentUser.balance} PTS | CAPEVERSE`; } catch (e) {}
+                try { document.title = `EARN 💰 ${currentUser.balance} ${String(CONFIG.currencyName).toUpperCase()} | CAPEVERSE`; } catch (e) {}
                 
                 // Now we can init offers since we have user ID
                 initOffers();
@@ -294,15 +294,23 @@
         // Tunables now live in Admin → Settings → Customization (CONFIG mirrors them).
         const CONFIG = {
             currencyName: "Points",
-            cashoutThreshold: 0
+            cashoutThreshold: 0,
+            offerwallPrimaryLabel: "Start Tasks",
+            offerwallBackupLabel: "Backup Tasks",
+            offerwallAccent: "#3b82f6"
         };
 
         function applySiteConfig() {
             try {
                 if (siteConfig.currencyName) CONFIG.currencyName = siteConfig.currencyName;
                 if (Number.isFinite(siteConfig.cashoutThreshold)) CONFIG.cashoutThreshold = siteConfig.cashoutThreshold;
+                if (siteConfig.offerwallPrimaryLabel) CONFIG.offerwallPrimaryLabel = String(siteConfig.offerwallPrimaryLabel);
+                if (siteConfig.offerwallBackupLabel) CONFIG.offerwallBackupLabel = String(siteConfig.offerwallBackupLabel);
+                if (/^#[0-9A-Fa-f]{6}$/.test(siteConfig.offerwallAccent || '')) CONFIG.offerwallAccent = siteConfig.offerwallAccent;
                 const label = document.getElementById('currency-label');
                 if (label) label.innerText = CONFIG.currencyName;
+                const subtitle = document.getElementById('earn-subtitle');
+                if (subtitle) subtitle.innerText = `Complete tasks to earn ${CONFIG.currencyName.toLowerCase()}.`;
                 if (currentUser) setBalance(currentUser.balance);
             } catch (e) {
                 console.error('applySiteConfig failed (non-fatal):', e);
@@ -330,9 +338,10 @@
             const params = new URLSearchParams(window.location.search);
             localProviderPreview = ['localhost', '127.0.0.1', '::1'].includes(window.location.hostname) && params.get('providerPreview') === '1';
             const requestedProvider = params.get('provider');
-            const requestedIsAvailable = localProviderPreview || (requestedProvider === 'offerwallme'
+            const hasRequestedProvider = requestedProvider === 'offerwallme' || requestedProvider === 'bitcotasks';
+            const requestedIsAvailable = hasRequestedProvider && (localProviderPreview || (requestedProvider === 'offerwallme'
                 ? siteConfig.offerwallMeValid
-                : requestedProvider === 'bitcotasks' && siteConfig.offerwallValid);
+                : siteConfig.offerwallValid));
 
             if (requestedIsAvailable) {
                 await showOfferwall(requestedProvider);
@@ -350,18 +359,18 @@
             offersGrid.innerHTML = `
                 <section class="w-full max-w-3xl mx-auto text-center">
                     <p class="text-[10px] text-gray-500 uppercase tracking-[0.25em] font-bold mb-3">Ready to earn?</p>
-                    <h3 class="text-2xl sm:text-3xl font-black uppercase tracking-tight text-white mb-3">Complete tasks, earn points</h3>
-                    <p class="text-sm text-gray-400 mb-8">Choose offers or surveys and earn points for your Capeverse balance.</p>
+                    <h3 class="text-2xl sm:text-3xl font-black uppercase tracking-tight text-white mb-3">Complete tasks, earn ${CONFIG.currencyName.toLowerCase()}</h3>
+                    <p class="text-sm text-gray-400 mb-8">Choose offers or surveys and earn ${CONFIG.currencyName.toLowerCase()} for your Capeverse balance.</p>
                     <div class="flex flex-col items-center">
                         <button onclick="selectTaskProvider('offerwallme')" ${offerwallMeReady ? '' : 'disabled'} class="group w-full max-w-xl rounded-2xl border border-white/20 bg-white px-8 py-6 text-black transition-all hover:bg-gray-200 hover:shadow-[0_0_30px_rgba(255,255,255,0.12)] disabled:opacity-40 disabled:cursor-not-allowed">
                             <span class="block text-[10px] font-black uppercase tracking-[0.2em] text-gray-500 mb-2">${offerwallMeReady ? 'Recommended' : 'Unavailable'}</span>
-                            <span class="block text-2xl sm:text-3xl font-black uppercase tracking-tight">Start Tasks</span>
+                            <span class="block text-2xl sm:text-3xl font-black uppercase tracking-tight">${CONFIG.offerwallPrimaryLabel}</span>
                             <span class="block text-sm text-gray-600 mt-2">${offerwallMeReady ? 'Open the main task wall' : 'Offerwall.me is not configured yet'}</span>
                         </button>
                         <div class="mt-5 text-xs text-gray-500">
                             ${bitcotasksReady
-                                ? `Need a backup? <button onclick="selectTaskProvider('bitcotasks')" class="font-semibold text-gray-400 underline underline-offset-4 decoration-white/20 hover:text-white hover:decoration-white/60 transition-colors">Try Backup Tasks with Bitcotasks →</button>`
-                                : '<span class="text-gray-600">Backup Tasks · Bitcotasks is unavailable</span>'}
+                                ? `Need a backup? <button onclick="selectTaskProvider('bitcotasks')" class="font-semibold text-gray-400 underline underline-offset-4 decoration-white/20 hover:text-white hover:decoration-white/60 transition-colors">Try ${CONFIG.offerwallBackupLabel} with Bitcotasks →</button>`
+                                : `<span class="text-gray-600">${CONFIG.offerwallBackupLabel} · Bitcotasks is unavailable</span>`}
                         </div>
                     </div>
                 </section>
@@ -424,8 +433,8 @@
             offersGrid.innerHTML = `
                 <div class="w-full flex flex-col gap-4">
                     <div class="flex flex-wrap items-center justify-between gap-3">
-                        <div><p class="text-[10px] text-gray-500 uppercase tracking-widest font-bold">${providerName}</p><p class="text-xs text-gray-400 mt-1">Complete tasks below to earn points.</p></div>
-                        <button onclick="showTaskProviderPicker()" class="text-[11px] text-gray-400 hover:text-white border border-white/10 hover:border-white/25 rounded-lg px-3 py-2 transition-colors">Choose another wall</button>
+                        <div><p class="text-[10px] uppercase tracking-widest font-bold" style="color:${CONFIG.offerwallAccent}">${providerName}</p><p class="text-xs text-gray-400 mt-1">Complete tasks below to earn ${CONFIG.currencyName.toLowerCase()}.</p></div>
+                        <button onclick="showTaskProviderPicker()" style="border-color:${CONFIG.offerwallAccent}66" class="text-[11px] text-gray-300 hover:text-white border rounded-lg px-3 py-2 transition-colors">Choose another wall</button>
                     </div>
                     <div class="w-full rounded-2xl overflow-hidden border border-white/10 bg-white" style="height:${iframeHeight}px;">
                         <iframe id="offerwall-frame" src="/api/offerwall/go?ticket=${encodeURIComponent(ticket)}&provider=${provider}" title="${providerName} Offerwall" class="w-full h-full" style="border:0; background:#ffffff;" loading="lazy" allow="clipboard-write"></iframe>
@@ -442,14 +451,14 @@
             const providerName = provider === 'offerwallme' ? 'Offerwall.me' : 'Bitcotasks';
             const previewOffers = provider === 'offerwallme'
                 ? [
-                    { type: 'SURVEY', title: 'Quick opinion survey', detail: 'Answer a few questions about everyday products.', reward: '150 PTS' },
-                    { type: 'OFFER', title: 'Try a new app', detail: 'Install and explore a featured mobile app.', reward: '320 PTS' },
-                    { type: 'SURVEY', title: 'Shopping habits study', detail: 'Share your preferences in a short survey.', reward: '240 PTS' }
+                    { type: 'SURVEY', title: 'Quick opinion survey', detail: 'Answer a few questions about everyday products.', reward: `150 ${CONFIG.currencyName}` },
+                    { type: 'OFFER', title: 'Try a new app', detail: 'Install and explore a featured mobile app.', reward: `320 ${CONFIG.currencyName}` },
+                    { type: 'SURVEY', title: 'Shopping habits study', detail: 'Share your preferences in a short survey.', reward: `240 ${CONFIG.currencyName}` }
                 ]
                 : [
-                    { type: 'SURVEY', title: 'Backup survey offer', detail: 'Example Bitcotasks survey listing.', reward: '125 PTS' },
-                    { type: 'TASK', title: 'Complete a partner task', detail: 'Example task from the backup offerwall.', reward: '280 PTS' },
-                    { type: 'OFFER', title: 'Explore a partner offer', detail: 'Example offer listing for layout testing.', reward: '200 PTS' }
+                    { type: 'SURVEY', title: 'Backup survey offer', detail: 'Example Bitcotasks survey listing.', reward: `125 ${CONFIG.currencyName}` },
+                    { type: 'TASK', title: 'Complete a partner task', detail: 'Example task from the backup offerwall.', reward: `280 ${CONFIG.currencyName}` },
+                    { type: 'OFFER', title: 'Explore a partner offer', detail: 'Example offer listing for layout testing.', reward: `200 ${CONFIG.currencyName}` }
                 ];
             const cards = previewOffers.map(offer => `
                 <article class="rounded-xl border border-gray-200 bg-white p-5 text-gray-900 shadow-sm">
@@ -469,8 +478,8 @@
                         LOCAL PREVIEW — ${providerName} demo layout. These are sample offers; nothing opens and no points are awarded.
                     </div>
                     <div class="flex flex-wrap items-center justify-between gap-3">
-                        <div><p class="text-[10px] text-gray-500 uppercase tracking-widest font-bold">${providerName} · Preview</p><p class="text-xs text-gray-400 mt-1">This mock lets you check the provider layout and switching controls.</p></div>
-                        <button onclick="showTaskProviderPicker()" class="text-[11px] text-gray-400 hover:text-white border border-white/10 hover:border-white/25 rounded-lg px-3 py-2 transition-colors">Choose another wall</button>
+                        <div><p class="text-[10px] uppercase tracking-widest font-bold" style="color:${CONFIG.offerwallAccent}">${providerName} · Preview</p><p class="text-xs text-gray-400 mt-1">This mock lets you check the provider layout and switching controls.</p></div>
+                        <button onclick="showTaskProviderPicker()" style="border-color:${CONFIG.offerwallAccent}66" class="text-[11px] text-gray-300 hover:text-white border rounded-lg px-3 py-2 transition-colors">Choose another wall</button>
                     </div>
                     <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">${cards}</div>
                     <div class="flex justify-end border-t border-white/10 pt-5">${renderProviderSwitch(provider)}</div>
@@ -482,7 +491,9 @@
             const nextProvider = currentProvider === 'offerwallme' ? 'bitcotasks' : 'offerwallme';
             const isAvailable = localProviderPreview || (nextProvider === 'offerwallme' ? siteConfig.offerwallMeValid : siteConfig.offerwallValid);
             if (!isAvailable) return '<span class="text-[11px] text-gray-600">The other task wall is not available right now.</span>';
-            const buttonText = nextProvider === 'bitcotasks' ? 'Switch to Backup Tasks · Bitcotasks →' : 'Switch to Start Tasks · Offerwall.me →';
+            const buttonText = nextProvider === 'bitcotasks'
+                ? `Switch to ${CONFIG.offerwallBackupLabel} · Bitcotasks →`
+                : `Switch to ${CONFIG.offerwallPrimaryLabel} · Offerwall.me →`;
             return `<button onclick="selectTaskProvider('${nextProvider}')" class="text-[11px] text-gray-400 hover:text-white border border-white/10 hover:border-white/25 rounded-lg px-3 py-2 transition-colors">${buttonText}</button>`;
         }
 
@@ -588,7 +599,7 @@
                         const earned = data.user.balance - currentUser.balance;
                         currentUser.balance = data.user.balance;
                         setBalance(currentUser.balance);
-                        try { document.title = `EARN 💰 ${currentUser.balance} PTS | CAPEVERSE`; } catch (e) {}
+                        try { document.title = `EARN 💰 ${currentUser.balance} ${String(CONFIG.currencyName).toUpperCase()} | CAPEVERSE`; } catch (e) {}
                         alert(`Offer completed on partner site! You earned ${earned} ${CONFIG.currencyName}.`);
                     } else if (data.user.balance < currentUser.balance) {
                         // Balance went down (e.g. from cashout or admin edit), just update silently
@@ -647,7 +658,7 @@
         }
 
         async function redeemReward(rewardId, cost, rewardName) {
-            if(currentUser.balance < cost) return alert("Not enough points!");
+            if(currentUser.balance < cost) return alert(`Not enough ${CONFIG.currencyName}!`);
             
             closeCashoutModal();
             

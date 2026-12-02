@@ -293,6 +293,21 @@
                             <label class="block text-[10px] text-gray-500 uppercase tracking-widest font-bold mb-1">Giveaway code expiry (hours)</label>
                             <input type="number" id="custom-expiry" step="any" class="w-full bg-black/50 border border-white/10 text-white text-sm rounded-lg p-3" placeholder="1">
                         </div>
+                        <div>
+                            <label class="block text-[10px] text-gray-500 uppercase tracking-widest font-bold mb-1">Primary task label</label>
+                            <input type="text" id="custom-primary-label" maxlength="30" class="w-full bg-black/50 border border-white/10 text-white text-sm rounded-lg p-3" placeholder="Start Tasks">
+                        </div>
+                        <div>
+                            <label class="block text-[10px] text-gray-500 uppercase tracking-widest font-bold mb-1">Backup task label</label>
+                            <input type="text" id="custom-backup-label" maxlength="30" class="w-full bg-black/50 border border-white/10 text-white text-sm rounded-lg p-3" placeholder="Backup Tasks">
+                        </div>
+                        <div>
+                            <label class="block text-[10px] text-gray-500 uppercase tracking-widest font-bold mb-1">Offerwall accent (hex)</label>
+                            <div class="flex gap-2">
+                                <input type="color" id="custom-accent-picker" value="#3b82f6" class="h-[46px] w-14 bg-black/50 border border-white/10 rounded-lg p-1" title="Choose offerwall accent">
+                                <input type="text" id="custom-accent" maxlength="7" pattern="#[0-9A-Fa-f]{6}" class="flex-grow bg-black/50 border border-white/10 text-white text-sm rounded-lg p-3" placeholder="#3b82f6">
+                            </div>
+                        </div>
                     </div>
                     <button onclick="saveCustomSite()" class="mt-4 bg-white text-black hover:bg-gray-200 px-6 py-3 rounded-lg text-[10px] font-black uppercase tracking-widest transition-colors whitespace-nowrap">Save Site Settings</button>
                 </div>
@@ -1374,6 +1389,21 @@
                 document.getElementById('custom-threshold').value = data.site.cashoutThreshold ?? '';
                 document.getElementById('custom-height').value = data.site.offerwallHeight ?? '';
                 document.getElementById('custom-expiry').value = data.site.giveawayCodeExpiryHours ?? '';
+                const primaryLabel = data.site.offerwallPrimaryLabel || 'Start Tasks';
+                const backupLabel = data.site.offerwallBackupLabel || 'Backup Tasks';
+                const accent = data.site.offerwallAccent || '#3b82f6';
+                document.getElementById('custom-primary-label').value = primaryLabel;
+                document.getElementById('custom-backup-label').value = backupLabel;
+                document.getElementById('custom-accent').value = accent;
+                document.getElementById('custom-accent-picker').value = accent;
+                document.getElementById('custom-accent-picker').oninput = (event) => {
+                    document.getElementById('custom-accent').value = event.target.value;
+                };
+                document.getElementById('custom-accent').oninput = (event) => {
+                    if (/^#[0-9A-Fa-f]{6}$/.test(event.target.value)) {
+                        document.getElementById('custom-accent-picker').value = event.target.value;
+                    }
+                };
                 document.getElementById('custom-bot-texts').innerHTML = (data.botTextKeys || Object.keys(data.botTexts)).map(k => `
                     <div>
                         <label class="block text-[10px] text-gray-500 uppercase tracking-widest font-bold mb-1">${BOT_TEXT_LABELS[k] || k}</label>
@@ -1388,6 +1418,9 @@
                     currencyName: document.getElementById('custom-currency').value,
                     cashoutThreshold: document.getElementById('custom-threshold').value,
                     offerwallHeight: document.getElementById('custom-height').value,
+                    offerwallPrimaryLabel: document.getElementById('custom-primary-label').value,
+                    offerwallBackupLabel: document.getElementById('custom-backup-label').value,
+                    offerwallAccent: document.getElementById('custom-accent').value,
                     giveawayCodeExpiryHours: document.getElementById('custom-expiry').value
                 }
             };
