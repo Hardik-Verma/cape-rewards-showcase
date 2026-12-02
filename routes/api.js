@@ -1428,48 +1428,6 @@ router.all('/postback', parseMultipart, async (req, res) => {
     }
 });
 
-// Test postback helper (admin-only; used for manual testing). Previously public —
-// it credited users without signature checks. Only signed provider callbacks hit /postback.
-router.all('/test-postback', authenticateAdmin, async (req, res) => {
-    const params = { ...req.query, ...req.body };
-    const subId = params.subId || params.user_id || params.uid || params.user;
-    const transId = params.transId || Date.now().toString();
-    const reward = params.reward || params.payout || 150;
-    const status = parseInt(params.status) || 1;
-
-    if (!subId) return res.status(400).send('Missing subId');
-
-    try {
-        await Postback.create({ transId, subId, reward: 0, offerName: 'test-lock', status });
-    } catch (err) {
-        if (err && err.code === 11000) return res.status(200).send('ok');
-        return res.status(500).send('Error');
-    }
-
-    try {
-        const user = await User.findById(subId);
-        if (!user) {
-            await Postback.deleteOne({ transId }).catch(() => {});
-            return res.status(404).send('User not found');
-        }
-
-        const rewardAmount = parseFloat(reward) || 150;
-        if (status === 2) {
-            user.balance = Math.max(0, user.balance - rewardAmount);
-        } else {
-            user.balance += rewardAmount;
-        }
-        await user.save();
-
-        await Postback.updateOne({ transId }, { reward: rewardAmount });
-        res.status(200).send('ok');
-    } catch (e) {
-        await Postback.deleteOne({ transId }).catch(() => {});
-        console.error('DATABASE ERROR (Test-Postback):', e);
-        res.status(500).send('Error');
-    }
-});
-
 router.get('/check-status', (req, res) => {
     const { user_id } = req.query;
     if (!user_id) return res.status(400).json({ error: 'Missing user_id' });
